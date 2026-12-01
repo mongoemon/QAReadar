@@ -143,6 +143,7 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   'tab.locator': 'Alt+4',
   'tab.merge': 'Alt+5',
   'tab.pdf': 'Alt+6',
+  'tab.curl': 'Alt+7',
   'tab.next': 'Alt+PageDown',
   'tab.prev': 'Alt+PageUp',
   // Markdown
@@ -187,6 +188,8 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   'merge.both': 'Alt+Shift+3',
   'merge.none': 'Alt+Shift+4',
   'merge.swap': 'Alt+Shift+X',
+  // cURL
+  'curl.send': 'Mod+Enter',
   // PDF
   'pdf.undo': 'Alt+Z',
   'pdf.redo': 'Alt+Shift+Z',
@@ -200,7 +203,7 @@ export function resolveDefault(spec: DefaultSpec | undefined, platform: Platform
 }
 
 /** Which tab a command belongs to (from its id prefix); everything else is global. */
-const SCOPE_PREFIXES: Readonly<Record<string, string>> = { md: 'markdown', text: 'text', json: 'json', locator: 'locator', merge: 'merge', pdf: 'pdf' }
+const SCOPE_PREFIXES: Readonly<Record<string, string>> = { md: 'markdown', text: 'text', json: 'json', locator: 'locator', merge: 'merge', pdf: 'pdf', curl: 'curl' }
 
 export function scopeOf(id: string): string {
   return SCOPE_PREFIXES[id.split('.')[0]] ?? 'global'

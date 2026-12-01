@@ -1,6 +1,7 @@
 import Editor from '@toast-ui/editor'
 import '@toast-ui/editor/dist/toastui-editor.css'
 import '@toast-ui/editor/dist/theme/toastui-editor-dark.css'
+import { sanitizeMarkdownHtml } from '../lib/sanitizeHtml'
 import type { Command } from '../lib/commands'
 import { localized, t } from '../lib/i18n'
 import { iconButton, setIconButton, type IconName } from './icons'
@@ -191,6 +192,7 @@ export function createMarkdownTab(): TabController {
     previewStyle: 'vertical',
     initialValue: activeDoc(set).text,
     usageStatistics: false,
+    customHTMLSanitizer: sanitizeMarkdownHtml,
     theme: dark ? 'dark' : 'light',
     events: { change: handleChange },
   })

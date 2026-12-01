@@ -1,10 +1,13 @@
 // Desktop shell for QAReadar: loads the Vite build (dist/) in a native window.
 // The web app is unchanged — everything it needs (localStorage, clipboard,
 // File System Access API) works the same inside Electron.
-const { app, BrowserWindow, Menu, shell } = require('electron')
+const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron')
 const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { registerHttp } = require('./http.cjs')
 
 const isMac = process.platform === 'darwin'
+const APP_FILE = path.join(__dirname, '..', 'dist', 'index.html')
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -20,10 +23,11 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   })
 
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+  win.loadFile(APP_FILE)
 
   // Links leave the app and open in the default browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -62,7 +66,19 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-app.whenReady().then(() => {
+/** Versions up to 1.7.1 registered a service worker on file://, which then blocked the next launch. */
+async function removeServiceWorkers() {
+  try {
+    // Documents and settings (localStorage, IndexedDB) are not touched.
+    await session.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] })
+  } catch (error) {
+    console.error('Could not remove old service workers', error)
+  }
+}
+
+app.whenReady().then(async () => {
+  await removeServiceWorkers()
+  registerHttp(ipcMain, pathToFileURL(APP_FILE).href)
   buildMenu()
   createWindow()
   app.on('activate', () => {
