@@ -20,6 +20,8 @@ export interface FindHost {
   select(start: number, end: number): void
   /** Fallback for rendered view: highlight the next hit in the page. */
   findInView(query: string, options: FindOptions, backwards: boolean): boolean
+  /** Called when the bar closes, e.g. to clear highlights left in the view. */
+  onClose?(): void
 }
 
 export interface FindBar {
@@ -196,6 +198,7 @@ export function createFindBar(host: FindHost): FindBar {
     element.hidden = true
     status.textContent = ''
     current = -1
+    host.onClose?.()
   }
 
   return { element, open, close }

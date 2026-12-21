@@ -57,6 +57,7 @@
 }
 .doc-add:hover { color: var(--accent); }
 
+::highlight(find-hit) { background: #ffd54a; color: #000; }
 .findbar { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--paper-2); }
 .find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .find-input { flex: 1; min-width: 14ch; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); font: inherit; }

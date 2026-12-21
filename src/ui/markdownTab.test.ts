@@ -22,6 +22,7 @@ vi.mock('@toast-ui/editor', () => ({
       this.text = next
     }
     isMarkdownMode = (): boolean => true
+    getSelection = (): [number[], number[]] => [[1, 1], [1, 1]]
     focus(): void {}
     changeMode(): void {}
     setSelection(): void {}

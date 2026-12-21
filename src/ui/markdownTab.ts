@@ -47,6 +47,7 @@ import { computeStats } from '../lib/textStats'
 import { createDocTabStrip } from './docTabStrip'
 import { el } from './dom'
 import { createFindBar } from './findBar'
+import { createViewFinder } from './viewFind'
 import { createDiskSync } from './markdown/diskSync'
 import { createMarkdownSession } from './markdown/session'
 import { toast } from './toast'
@@ -207,9 +208,10 @@ export function createMarkdownTab(): TabController {
     usageStatistics: false,
     customHTMLSanitizer: sanitizeMarkdownHtml,
     theme: dark ? 'dark' : 'light',
-    events: { change: handleChange },
+    events: { change: handleChange, caretChange: refreshStatus },
   })
 
+  const viewFinder = createViewFinder(() => body.querySelector<HTMLElement>('.toastui-editor-ww-container .ProseMirror'))
   const findBar = createFindBar({
     getText: () => editor.getMarkdown(),
     setText(text) {
@@ -221,12 +223,8 @@ export function createMarkdownTab(): TabController {
       const text = editor.getMarkdown()
       editor.setSelection(offsetToPos(text, start), offsetToPos(text, end))
     },
-    findInView(query, options, backwards) {
-      const win = window as unknown as {
-        find?: (q: string, cs: boolean, back: boolean, wrap: boolean) => boolean
-      }
-      return win.find?.(query, options.caseSensitive, backwards, true) ?? false
-    },
+    findInView: (query, options, backwards) => viewFinder.find(query, options, backwards),
+    onClose: () => viewFinder.clear(),
   })
 
   const element = el('section', { class: 'pane md-pane' }, bar, docStrip.element, findBar.element, body, status)
@@ -272,7 +270,14 @@ export function createMarkdownTab(): TabController {
   function refreshStatus(): void {
     const stats = computeStats(editor.getMarkdown())
     const minutes = stats.minutes === 0 ? '' : t('md.minutes', { m: stats.minutes })
-    status.textContent = t('md.stats', { words: stats.words, chars: stats.chars }) + minutes
+    const summary = t('md.stats', { words: stats.words, chars: stats.chars }) + minutes
+    if (!editor.isMarkdownMode()) {
+      status.textContent = summary
+      return
+    }
+    const start = editor.getSelection()[0]
+    const [line, col] = Array.isArray(start) ? start : [1, 1]
+    status.textContent = `${t('te.pos', { line, col })} · ${summary}`
   }
 
   function renderDocTabs(): void {

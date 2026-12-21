@@ -89,8 +89,16 @@ function flagsFor(options: FindOptions, extra: string): string {
 
 const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}_]'
 
+/**
+ * Literal search text as a pattern that also matches markdown backslash escapes: converters
+ * write `3\.17` for "3.17", so each punctuation character may be preceded by one `\`.
+ */
+function literalSource(text: string): string {
+  return Array.from(text, (ch) => (/[!-/:-@[-`{-~]/.test(ch) ? `\\\\?${escapeRegex(ch)}` : ch)).join('')
+}
+
 function sourceFor(query: string, options: FindOptions): string {
-  const base = options.regex ? query : escapeRegex(effectiveQuery(query, options))
+  const base = options.regex ? query : literalSource(effectiveQuery(query, options))
   return options.wholeWord ? `(?<!${WORD_CHAR})(?:${base})(?!${WORD_CHAR})` : base
 }
 

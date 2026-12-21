@@ -16,6 +16,22 @@ describe('findMatches', () => {
     })
   })
 
+  it('matches through markdown backslash escapes such as 3\\.17', () => {
+    const r = findMatches('Version 3\\.17 and 3.17', '3.17', plain)
+    expect(r).toEqual({
+      ok: true,
+      matches: [
+        { start: 8, end: 13 },
+        { start: 18, end: 22 },
+      ],
+    })
+  })
+
+  it('does not treat the dot as a wildcard when tolerating escapes', () => {
+    const r = findMatches('3x17', '3.17', plain)
+    expect(r).toEqual({ ok: true, matches: [] })
+  })
+
   it('respects case sensitivity', () => {
     const r = findMatches('Foo foo', 'foo', { caseSensitive: true, regex: false })
     expect(r.ok && r.matches).toEqual([{ start: 4, end: 7 }])
