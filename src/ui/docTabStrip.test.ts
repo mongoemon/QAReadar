@@ -10,6 +10,8 @@ vi.mock('./menu', () => ({
   },
 }))
 
+vi.mock('./toast', () => ({ toast: vi.fn() }))
+
 let dom: ReturnType<typeof installDom>
 
 beforeEach(() => {
@@ -53,7 +55,19 @@ describe('document tab strip', () => {
     const { options, tab, labels } = await setup()
     dom.fire(tab(0), 'keydown', { key: 'F10', shiftKey: true })
     expect(options.switchTo).toHaveBeenCalledWith('a')
-    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs'])
+    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs', 'Copy File Name'])
+  })
+
+  it('copies the file name of the tab from its menu', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const { tab } = await setup()
+    dom.fire(tab(0), 'keydown', { key: 'ContextMenu' })
+    const copy = menu.items.find((item) => item.label === 'Copy File Name') as unknown as { run: () => void }
+    copy.run()
+    await Promise.resolve()
+    expect(writeText).toHaveBeenCalledWith('a.md')
+    vi.unstubAllGlobals()
   })
 
   it('ignores other keys', async () => {

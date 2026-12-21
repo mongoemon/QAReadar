@@ -1,9 +1,11 @@
 import { isDocDirty, otherDocs, type Doc, type DocSet } from '../lib/docSet'
 import { t } from '../lib/i18n'
 import { shortcutLabel } from '../lib/shortcuts'
+import { copyText } from './clipboard'
 import { el } from './dom'
 import { icon } from './icons'
 import { showMenu, type MenuAt, type MenuItem } from './menu'
+import { toast } from './toast'
 
 /** What the strip needs from the tab that owns the documents. */
 export interface DocTabStripOptions {
@@ -48,6 +50,13 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     run: () => options.newDocument(),
   })
 
+  async function copyFileName(id: string): Promise<void> {
+    const doc = options.getSet().docs.find((d) => d.id === id)
+    if (!doc) return
+    const ok = await copyText(doc.name)
+    toast(ok ? t('md.copiedFileName', { name: doc.name }) : t('msg.clipboard'), !ok)
+  }
+
   function showDocMenu(id: string, at: MenuAt): void {
     showMenu(
       [
@@ -55,6 +64,7 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
         { label: t('md.duplicateDoc'), icon: 'duplicate', hint: shortcutLabel(commands.duplicate), run: () => options.duplicate(id) },
         { label: t('md.closeTip'), icon: 'close', hint: shortcutLabel(commands.close), run: () => options.close(id) },
         { label: t('md.closeOthers'), disabled: otherDocs(options.getSet(), id).length === 0, run: () => options.closeOthers(id) },
+        { label: t('md.copyFileName'), run: () => void copyFileName(id) },
         ...(options.extraItems?.(id) ?? []),
       ],
       at,
@@ -125,6 +135,8 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     const { docs, activeId } = options.getSet()
     element.setAttribute('aria-label', t('md.docsAria'))
     element.replaceChildren(...docs.map((doc) => renderItem(doc, doc.id === activeId)), addBtn)
+    // Keep the active tab visible when the strip overflows.
+    element.querySelector('.doc-item.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }
 
   return { element, render }

@@ -1,5 +1,21 @@
-.doc-tabs { display: flex; align-items: center; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
-.doc-item { display: inline-flex; align-items: center; border: 1px solid transparent; border-bottom: 0; }
+.doc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
+}
+.doc-tabs::-webkit-scrollbar { height: 8px; }
+.doc-tabs::-webkit-scrollbar-track { background: transparent; }
+.doc-tabs::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.doc-tabs::-webkit-scrollbar-thumb:hover { background: var(--ink-soft); }
+/* Tabs keep their width and the strip scrolls, instead of every tab shrinking to fit. */
+.doc-item { flex: none; display: inline-flex; align-items: center; border: 1px solid transparent; border-bottom: 0; }
+.doc-add { flex: none; }
 .doc-item.active { border-color: var(--line); background: var(--surface); }
 .doc-tab, .doc-close, .doc-add {
   border: 0;

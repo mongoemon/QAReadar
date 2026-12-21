@@ -35,6 +35,8 @@ export interface CsvView {
   readonly controls: HTMLElement
   /** Re-parse and redraw from the host's text. */
   render(): void
+  /** Save the cell being edited into the document (call before reading the text, e.g. on Save). */
+  commitPendingEdit(): void
   /** A new file was loaded: back to auto delimiter, no sort / filter. */
   reset(): void
   focusFilter(): void
@@ -67,6 +69,8 @@ export function createCsvView(host: CsvViewHost): CsvView {
   let table: CsvTable = { rows: [], columns: 0, unterminated: false }
   let delimiter: Delimiter = ','
   let shownCount = 0
+  /** Commits (or cancels) the cell editor that is open right now, if any. */
+  let pendingFinish: ((save: boolean) => void) | null = null
 
   // ── controls ──
   const delimSelect = el('select', { class: 'te-tools csv-delim' })
@@ -211,9 +215,11 @@ export function createCsvView(host: CsvViewHost): CsvView {
     const finish = (save: boolean): void => {
       if (done) return
       done = true
+      pendingFinish = null
       if (save) commitEdit(r, c, box.value)
       render()
     }
+    pendingFinish = finish
     box.addEventListener('keydown', (ev) => {
       ev.stopPropagation()
       if (ev.key === 'Escape') {
@@ -290,6 +296,9 @@ export function createCsvView(host: CsvViewHost): CsvView {
     element,
     controls,
     render,
+    commitPendingEdit() {
+      pendingFinish?.(true)
+    },
     reset() {
       choice = 'auto'
       sort = null

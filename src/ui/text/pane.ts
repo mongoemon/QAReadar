@@ -358,6 +358,7 @@ export function createTextPane(host: PaneHost): TextPane {
   // ── documents (one tab per file) ──
   /** Remember the shown document's text, cursor, scroll and view before showing another. */
   function stash(): void {
+    csv.commitPendingEdit()
     const doc = activeDoc(set)
     set = updateText(set, doc.id, withEol(input.value, eol))
     views.set(doc.id, {
@@ -579,6 +580,7 @@ export function createTextPane(host: PaneHost): TextPane {
       openDoc(doc)
     },
     snapshot() {
+      csv.commitPendingEdit()
       const current = activeDoc(set)
       return { name: current.name, text: withEol(input.value, eol), handle: current.handle }
     },

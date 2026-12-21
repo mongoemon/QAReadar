@@ -4,7 +4,9 @@ import '@toast-ui/editor/dist/theme/toastui-editor-dark.css'
 import { sanitizeMarkdownHtml } from '../lib/sanitizeHtml'
 import type { Command } from '../lib/commands'
 import { localized, t } from '../lib/i18n'
+import { copyText } from './clipboard'
 import { iconButton, setIconButton, type IconName } from './icons'
+import { showMenu } from './menu'
 import {
   activeDoc,
   addDoc,
@@ -101,6 +103,17 @@ async function copyHtml(html: string, plain: string): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+/** The absolute http(s) address a link points to, or null for anchors, mailto: and the like. */
+function webUrl(href: string | null): string | null {
+  if (!href) return null
+  try {
+    const url = new URL(href, window.location.href)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
   }
 }
 
@@ -456,6 +469,23 @@ export function createMarkdownTab(): TabController {
     splitReset.addEventListener('click', resetSplit)
   }
   setSplit(split, false)
+
+  // Right-click on a link (rendered preview or WYSIWYG): open it in a new browser tab or copy it.
+  host.addEventListener('contextmenu', (ev) => {
+    const target = ev.target instanceof Element ? ev.target.closest('a[href]') : null
+    const url = target ? webUrl(target.getAttribute('href')) : null
+    if (!url) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    showMenu(
+      [
+        { label: t('md.openLinkNewTab'), run: () => void window.open(url, '_blank', 'noopener,noreferrer') },
+        { label: t('md.copyLink'), run: () => void copyText(url) },
+      ],
+      { x: ev.clientX, y: ev.clientY },
+      t('md.linkMenuAria'),
+    )
+  })
 
   // ── wiring ──
   outlineBtn.addEventListener('click', () => setOutlineVisible(Boolean(outline.hidden)))
