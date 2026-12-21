@@ -1,0 +1,56 @@
+/* ── YouTube tab (reuses the two-column .json-pane layout) ── */
+.yt-left { overflow: auto; }
+.yt-url { flex: 1; }
+.yt-track { flex: 1; min-width: 0; }
+.yt-player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; border: 1px solid var(--line); }
+.yt-player:fullscreen { aspect-ratio: auto; border: 0; }
+.yt-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; transition: transform 0.18s ease; }
+.yt-rate { min-width: 4.2em; font-variant-numeric: tabular-nums; }
+.yt-source { margin: 0; padding: 4px 10px; border-left: 3px solid var(--line); font-size: 12px; color: var(--ink-soft); }
+.yt-source[hidden] { display: none; }
+.yt-source[data-kind='auto'] { border-left-color: var(--amber); color: var(--amber); font-weight: 600; }
+.yt-status { overflow-wrap: anywhere; }
+.yt-cues { flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); background: var(--surface); }
+.yt-cue {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.yt-cue:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.yt-cue:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.yt-time { color: var(--ink-soft); font: 12px var(--mono); padding-top: 2px; }
+.yt-cues .is-active .yt-cue { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+.yt-pane .btn[aria-pressed='true'] { color: var(--accent); }
+.yt-now {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: 600 clamp(20px, 2.6vw, 34px)/1.5 var(--serif);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.yt-now[hidden], .yt-cues[hidden] { display: none; }
+.yt-pane .pane-bar .btn[aria-pressed='true'] { color: var(--accent); }
+
+@media (max-width: 760px) {
+  .yt-pane { grid-auto-rows: minmax(360px, auto); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yt-frame { transition: none; }
+}

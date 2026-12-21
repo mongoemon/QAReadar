@@ -199,6 +199,8 @@ export function createMarkdownTab(): TabController {
   const body = el('div', { class: 'md-body' }, outline, host)
   const status = el('footer', { class: 'md-status', role: 'status' })
 
+  // Toast UI reports the caret while it is still being constructed, before `editor` exists.
+  let editorReady = false
   const editor = new Editor({
     el: host,
     height: '100%',
@@ -208,8 +210,9 @@ export function createMarkdownTab(): TabController {
     usageStatistics: false,
     customHTMLSanitizer: sanitizeMarkdownHtml,
     theme: dark ? 'dark' : 'light',
-    events: { change: handleChange, caretChange: refreshStatus },
+    events: { change: handleChange, caretChange: () => editorReady && refreshStatus() },
   })
+  editorReady = true
 
   const viewFinder = createViewFinder(() => body.querySelector<HTMLElement>('.toastui-editor-ww-container .ProseMirror'))
   const findBar = createFindBar({

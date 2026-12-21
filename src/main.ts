@@ -20,6 +20,7 @@ import { createMergeTab } from './ui/mergeTab'
 import { createPdfTab } from './ui/pdfTab'
 import { createPalette } from './ui/palette'
 import { createTextTab } from './ui/textTab'
+import { createYoutubeTab } from './ui/youtubeTab'
 import { STARTER_CSV, STARTER_CURL, STARTER_HTML, STARTER_JSON, STARTER_MARKDOWN, STARTER_MERGE, STARTER_TEXT, type Starter } from './lib/samples'
 import { closeMenu, showMenu } from './ui/menu'
 import { shortcutLabel, withShortcuts } from './lib/shortcuts'
@@ -40,7 +41,8 @@ const textTab = createTextTab()
 const mergeTab = createMergeTab(STARTER_MERGE)
 const pdfTab = createPdfTab()
 const curlTab = createCurlTab()
-const tabs: TabController[] = [markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab]
+const youtubeTab = createYoutubeTab()
+const tabs: TabController[] = [markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab, youtubeTab]
 let active: TabController = tabs[0]
 
 /** Kind used by the open picker and drag-drop: includes convertible extras, unlike save. */
@@ -59,7 +61,7 @@ const tabFor = (file: OpenedFile): TabController | undefined =>
   tabById(sniffKind(file.text))
 
 // ── chrome ────────────────────────────────────────────────────────────────
-const TAB_ICONS: Partial<Record<string, IconName>> = { markdown: 'fileText', json: 'braces', locator: 'crosshair', merge: 'gitCompare', text: 'notepad', pdf: 'filePdf', curl: 'send' }
+const TAB_ICONS: Partial<Record<string, IconName>> = { markdown: 'fileText', json: 'braces', locator: 'crosshair', merge: 'gitCompare', text: 'notepad', pdf: 'filePdf', curl: 'send', youtube: 'play' }
 const tabButtons = new Map<TabController, HTMLButtonElement>()
 const tabList = el('div', { class: 'tabs', role: 'tablist' })
 for (const tab of tabs) {

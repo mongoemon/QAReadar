@@ -20,6 +20,10 @@ describe('content security policy', () => {
     expect(directive('form-action')).toEqual(["'none'"])
   })
 
+  it('frames only YouTube\'s privacy-enhanced player besides the app\'s own content', () => {
+    expect(directive('frame-src')).toEqual(["'self'", 'data:', 'blob:', 'https://www.youtube-nocookie.com'])
+  })
+
   it('still lets the cURL tab reach any API from the web', () => {
     expect(directive('connect-src')).toContain('*')
   })

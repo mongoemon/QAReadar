@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url')
 const { registerHttp } = require('./http.cjs')
 
 const isMac = process.platform === 'darwin'
+const EMBED_REFERER = 'https://qareadar.pages.dev/'
 const APP_FILE = path.join(__dirname, '..', 'dist', 'index.html')
 
 function createWindow() {
@@ -76,8 +77,23 @@ async function removeServiceWorkers() {
   }
 }
 
+/**
+ * YouTube refuses to play an embed whose page sends no Referer (error 153), and a file:// page sends
+ * none. Give the embed frame itself — nothing else — the address of the web app.
+ */
+function allowYoutubeEmbed() {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube-nocookie.com/embed/*'] },
+    (details, callback) => {
+      const requestHeaders = details.resourceType === 'subFrame' ? { ...details.requestHeaders, Referer: EMBED_REFERER } : details.requestHeaders
+      callback({ requestHeaders })
+    },
+  )
+}
+
 app.whenReady().then(async () => {
   await removeServiceWorkers()
+  allowYoutubeEmbed()
   registerHttp(ipcMain, pathToFileURL(APP_FILE).href)
   buildMenu()
   createWindow()

@@ -1,0 +1,322 @@
+// YouTube tab: paste a link, read every subtitle line, and follow the video — the line being spoken
+// is highlighted, and clicking a line jumps there. The picture can be flipped for practising from a
+// mirrored view. Opening / saving works on .srt files.
+import type { Command } from '../lib/commands'
+import type { FileHandleLike, FileKind, OpenedFile } from '../lib/fileAccess'
+import { localized, t } from '../lib/i18n'
+import { SendError, isDesktop } from '../lib/curl/send'
+import { activeCueIndex, parseSrt, toSrt, type Cue } from '../lib/youtube/cues'
+import { TranscriptError, fetchCues, fetchVideoInfo, preferredTrack, type CaptionTrack } from '../lib/youtube/transcript'
+import { parseVideoId } from '../lib/youtube/videoId'
+import { readStored, writeStored } from '../lib/safeStorage'
+import { copyText } from './clipboard'
+import { el } from './dom'
+import { iconButton, setIconButton } from './icons'
+import { toast } from './toast'
+import type { TabController } from './types'
+import { createCueList } from './youtube/cueList'
+import { createPlayer } from './youtube/player'
+
+const KIND: FileKind = { description: 'Subtitles', mime: 'application/x-subrip', extensions: ['srt'] }
+const DEFAULT_NAME = 'subtitles.srt'
+const MIN_RATE = 0.25
+const MAX_RATE = 2
+const RATE_STEP = 0.05
+const rounded = (rate: number): number => Math.round(rate * 100) / 100
+export const stepRate = (rate: number, direction: 1 | -1): number => Math.min(MAX_RATE, Math.max(MIN_RATE, rounded(rate + direction * RATE_STEP)))
+const VIEW_KEY = 'qareadar:youtube-view'
+
+/** All: every line of the video. Now: only the line being spoken. */
+type View = 'all' | 'now'
+
+const errorText = (error: unknown): string => {
+  if (error instanceof TranscriptError) return t(`yt.err.${error.code}`, { detail: error.message })
+  if (error instanceof SendError) {
+    if (error.code !== 'network') return t(`yt.err.${error.code}`)
+    return t(isDesktop() ? 'yt.err.network' : 'yt.err.web', { detail: error.message })
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
+const fileSafe = (title: string): string => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+
+export function createYoutubeTab(): TabController {
+  const listeners: Array<() => void> = []
+  let cues: readonly Cue[] = []
+  let tracks: readonly CaptionTrack[] = []
+  let videoId = ''
+  let name = DEFAULT_NAME
+  let handle: FileHandleLike | null = null
+  let flipH = false
+  let flipV = false
+  let status: () => string = () => t('yt.empty')
+  let loading: AbortController | null = null
+  let view: View = readStored(VIEW_KEY) === 'now' ? 'now' : 'all'
+  let nowIndex = -1
+  let rate = 1
+  let source: CaptionTrack | null = null
+
+  const input = el('input', { class: 'curl-input yt-url', type: 'text', spellcheck: 'false', autocomplete: 'off' })
+  const loadBtn = el('button', { class: 'btn primary', type: 'button' })
+  const trackSelect = el('select', { class: 'curl-input yt-track' })
+  const slowerBtn = iconButton('minus', () => t('yt.slower'), { variant: 'small ghost' })
+  const fasterBtn = iconButton('plus', () => t('yt.faster'), { variant: 'small ghost' })
+  const rateBtn = el('button', { class: 'btn ghost small yt-rate', type: 'button' })
+  const fullscreenBtn = iconButton('focus', () => t('yt.fullscreen'), { variant: 'small ghost' })
+  const flipHBtn = iconButton('flipHorizontal', () => t('yt.flipH'), { variant: 'small ghost', attrs: { 'aria-pressed': 'false' } })
+  const flipVBtn = iconButton('flipVertical', () => t('yt.flipV'), { variant: 'small ghost', attrs: { 'aria-pressed': 'false' } })
+  const follow = el('input', { type: 'checkbox', checked: '' })
+  const copyBtn = iconButton('copy', () => t('yt.copy'), { variant: 'small ghost' })
+  const sourceNote = el('p', { class: 'yt-source' })
+  const statusLine = el('p', { class: 'json-status yt-status', role: 'status' })
+  const allBtn = el('button', { class: 'btn ghost small', type: 'button' })
+  const nowBtn = el('button', { class: 'btn ghost small', type: 'button' })
+  const nowText = el('p', { class: 'yt-now', 'aria-live': 'off' })
+  const followLabel = el('label', { class: 'curl-option' }, follow, el('span', {}))
+
+  const player = createPlayer(
+    (seconds) => showAt(activeCueIndex(cues, seconds)),
+    () => t('yt.playerTitle'),
+    (next) => {
+      rate = rounded(next)
+      renderRate()
+    },
+  )
+  const list = createCueList((cue) => {
+    if (videoId) player.seek(cue.start)
+  })
+  player.clear()
+
+  const left = el(
+    'div',
+    { class: 'json-col yt-left' },
+    el('div', { class: 'pane-bar' }, input, loadBtn),
+    player.element,
+    el('div', { class: 'pane-bar' }, trackSelect, slowerBtn, rateBtn, fasterBtn, flipHBtn, flipVBtn, fullscreenBtn),
+  )
+  const right = el('div', { class: 'json-col yt-right' }, statusLine, sourceNote, el('div', { class: 'pane-bar' }, allBtn, nowBtn, followLabel, copyBtn), list.element, nowText)
+  const element = el('section', { class: 'pane json-pane yt-pane' }, left, right)
+
+  const notify = (): void => listeners.forEach((listener) => listener())
+
+  function showAt(index: number): void {
+    list.highlight(index, follow.checked && view === 'all')
+    if (index === nowIndex) return
+    nowIndex = index
+    nowText.textContent = index >= 0 ? cues[index].text : ''
+  }
+
+  function setView(next: View): void {
+    view = next
+    writeStored(VIEW_KEY, view)
+    list.element.hidden = view !== 'all'
+    nowText.hidden = view !== 'now'
+    followLabel.hidden = view !== 'all'
+    allBtn.setAttribute('aria-pressed', String(view === 'all'))
+    nowBtn.setAttribute('aria-pressed', String(view === 'now'))
+    if (view === 'all') list.reveal()
+  }
+
+  /** Say where the subtitles come from: written by the owner, or guessed by speech recognition. */
+  function renderSource(): void {
+    sourceNote.hidden = source === null || cues.length === 0
+    sourceNote.setAttribute('data-kind', source?.auto ? 'auto' : 'owner')
+    sourceNote.textContent = source ? t(source.auto ? 'yt.sourceAuto' : 'yt.sourceOwner', { name: source.name }) : ''
+  }
+
+  function renderStatus(): void {
+    renderSource()
+    statusLine.textContent = status()
+    copyBtn.disabled = cues.length === 0
+  }
+
+  function setStatus(next: () => string, kind = ''): void {
+    status = next
+    statusLine.setAttribute('data-kind', kind)
+    renderStatus()
+  }
+
+  function renderTracks(selected: CaptionTrack | null): void {
+    trackSelect.replaceChildren(
+      ...tracks.map((track, i) => {
+        const option = el('option', { value: String(i) }, track.auto ? t('yt.auto', { name: track.name }) : track.name)
+        option.selected = track === selected
+        return option
+      }),
+    )
+    trackSelect.hidden = tracks.length === 0
+  }
+
+  function showCues(next: readonly Cue[]): void {
+    cues = next
+    nowIndex = -1
+    nowText.textContent = ''
+    list.show(cues)
+    setStatus(() => t('yt.count', { n: cues.length }))
+    notify()
+  }
+
+  async function loadTrack(track: CaptionTrack, signal: AbortSignal): Promise<void> {
+    setStatus(() => t('yt.loading'))
+    const found = await fetchCues(track, signal)
+    if (signal.aborted) return
+    source = track
+    showCues(found)
+  }
+
+  async function load(): Promise<void> {
+    const id = parseVideoId(input.value)
+    if (!id) {
+      setStatus(() => t('yt.err.badUrl'), 'error')
+      return
+    }
+    loading?.abort()
+    const controller = new AbortController()
+    loading = controller
+    videoId = id
+    cues = []
+    tracks = []
+    source = null
+    list.show([])
+    renderTracks(null)
+    // The video plays even when its subtitles cannot be had.
+    player.clear()
+    rate = 1
+    renderRate()
+    player.load(id)
+    player.flip(flipH, flipV)
+    setStatus(() => t('yt.loading'))
+    try {
+      const info = await fetchVideoInfo(id, controller.signal)
+      if (controller.signal.aborted) return
+      tracks = info.tracks
+      name = `${fileSafe(info.title) || id}.srt`
+      handle = null
+      const first = preferredTrack(tracks)
+      renderTracks(first)
+      await loadTrack(first, controller.signal)
+    } catch (error) {
+      if (!controller.signal.aborted) setStatus(() => errorText(error), 'error')
+    } finally {
+      if (loading === controller) loading = null
+    }
+  }
+
+  function renderRate(): void {
+    rateBtn.textContent = `${rate.toFixed(2)}×`
+    rateBtn.title = t('yt.rateReset')
+    slowerBtn.disabled = rate <= MIN_RATE
+    fasterBtn.disabled = rate >= MAX_RATE
+  }
+
+  function setRate(next: number): void {
+    if (videoId) player.setRate(next)
+  }
+
+  function toggleFullscreen(): void {
+    if (!videoId) return
+    player.toggleFullscreen().catch(() => toast(t('yt.fullscreenFailed'), true))
+  }
+
+  function setFlip(horizontal: boolean, vertical: boolean): void {
+    flipH = horizontal
+    flipV = vertical
+    player.flip(flipH, flipV)
+    flipHBtn.setAttribute('aria-pressed', String(flipH))
+    flipVBtn.setAttribute('aria-pressed', String(flipV))
+  }
+
+  async function copy(): Promise<void> {
+    const ok = await copyText(cues.map((cue) => cue.text).join('\n'))
+    toast(ok ? t('yt.copied') : t('msg.clipboard'), !ok)
+  }
+
+  loadBtn.addEventListener('click', () => void load())
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') void load()
+  })
+  trackSelect.addEventListener('change', () => {
+    const track = tracks[Number(trackSelect.value)]
+    if (!track || !videoId) return
+    loading?.abort()
+    const controller = new AbortController()
+    loading = controller
+    loadTrack(track, controller.signal).catch((error) => {
+      if (!controller.signal.aborted) setStatus(() => errorText(error), 'error')
+    })
+  })
+  allBtn.addEventListener('click', () => setView('all'))
+  nowBtn.addEventListener('click', () => setView('now'))
+  slowerBtn.addEventListener('click', () => setRate(stepRate(rate, -1)))
+  fasterBtn.addEventListener('click', () => setRate(stepRate(rate, 1)))
+  rateBtn.addEventListener('click', () => setRate(1))
+  fullscreenBtn.addEventListener('click', toggleFullscreen)
+  flipHBtn.addEventListener('click', () => setFlip(!flipH, flipV))
+  flipVBtn.addEventListener('click', () => setFlip(flipH, !flipV))
+  copyBtn.addEventListener('click', () => void copy())
+
+  localized(() => {
+    input.setAttribute('aria-label', t('yt.urlAria'))
+    input.placeholder = t('yt.placeholder')
+    loadBtn.textContent = t('yt.load')
+    trackSelect.setAttribute('aria-label', t('yt.track'))
+    followLabel.lastElementChild!.textContent = t('yt.follow')
+    allBtn.textContent = t('yt.viewAll')
+    nowBtn.textContent = t('yt.viewNow')
+    setIconButton(slowerBtn, 'minus', t('yt.slower'))
+    setIconButton(fasterBtn, 'plus', t('yt.faster'))
+    renderRate()
+    setIconButton(fullscreenBtn, 'focus', t('yt.fullscreen'))
+    setIconButton(flipHBtn, 'flipHorizontal', t('yt.flipH'))
+    setIconButton(flipVBtn, 'flipVertical', t('yt.flipV'))
+    renderStatus()
+  })
+  renderTracks(null)
+  setView(view)
+
+  const commands = (): Command[] => [
+    { id: 'youtube.load', title: t('yt.cmd.load'), run: () => void load() },
+    { id: 'youtube.flipH', title: t('yt.cmd.flipH'), run: () => setFlip(!flipH, flipV) },
+    { id: 'youtube.flipV', title: t('yt.cmd.flipV'), run: () => setFlip(flipH, !flipV) },
+    { id: 'youtube.viewAll', title: t('yt.cmd.viewAll'), run: () => setView('all') },
+    { id: 'youtube.viewNow', title: t('yt.cmd.viewNow'), run: () => setView('now') },
+    { id: 'youtube.slower', title: t('yt.cmd.slower'), run: () => setRate(stepRate(rate, -1)) },
+    { id: 'youtube.faster', title: t('yt.cmd.faster'), run: () => setRate(stepRate(rate, 1)) },
+    { id: 'youtube.fullscreen', title: t('yt.cmd.fullscreen'), run: toggleFullscreen },
+    { id: 'youtube.copy', title: t('yt.cmd.copy'), run: () => void copy() },
+  ]
+
+  return {
+    id: 'youtube',
+    get label() {
+      return t('tab.youtube')
+    },
+    kind: KIND,
+    element,
+    commands,
+    open(file: OpenedFile): void {
+      loading?.abort()
+      loading = null
+      videoId = ''
+      tracks = []
+      source = null
+      renderTracks(null)
+      player.clear()
+      name = file.name
+      handle = file.handle
+      showCues(parseSrt(file.text))
+      setStatus(() => (cues.length === 0 ? t('yt.noCues') : t('yt.fromFile', { n: cues.length })))
+    },
+    snapshot: () => ({ name, text: toSrt(cues), handle }),
+    markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
+      name = savedName
+      handle = savedHandle
+      notify()
+    },
+    // Nothing here is edited: a loaded transcript is never "unsaved work".
+    isDirty: () => false,
+    onChange(listener: () => void): void {
+      listeners.push(listener)
+    },
+  }
+}
