@@ -29,3 +29,16 @@
 .outline-item.level-4, .outline-item.level-5, .outline-item.level-6 { padding-left: 36px; font-size: 12.5px; color: var(--ink-soft); }
 .md-status { color: var(--ink-soft); font: 12px var(--mono); }
 
+
+/* An image that failed to load: outline it so the browser's icon and alt text read as a deliberate placeholder. */
+.md-host img.img-broken,
+.md-visual img.img-broken {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px dashed var(--amber);
+  border-radius: 4px;
+  color: var(--amber);
+  font-size: 0.85em;
+  vertical-align: middle;
+}

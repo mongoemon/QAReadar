@@ -55,3 +55,19 @@
 .md-pane.md-clean .md-split-reset,
 .md-pane .toastui-editor-md-tab-style .md-split-reset { display: none; }
 
+/* The right half is an editable WYSIWYG editor (markdown/visualPane.ts) instead of Toast UI's preview. */
+.md-pane .md-has-visual > .toastui-editor-md-preview { display: none; }
+.md-pane .md-visual { flex: 1; min-width: 0; height: 100%; }
+.md-pane .md-visual .toastui-editor-defaultUI { height: 100%; border: 0; border-radius: 0; }
+.md-pane .md-visual .toastui-editor-defaultUI-toolbar,
+.md-pane .md-visual .toastui-editor-mode-switch { display: none; }
+/* Beat the source editor's `width: var(--md-split)` rule, which also matches this nested editor. */
+.md-pane .toastui-editor-main .toastui-editor-md-vertical-style .md-visual .toastui-editor-ww-container .toastui-editor {
+  width: 100%;
+  flex: 1;
+}
+/* The outer editor is in Markdown mode, and its rule that shows .toastui-editor-md-container also matches this nested editor, stacking a second source view above the WYSIWYG one. */
+.md-pane .md-visual .toastui-editor-md-container { display: none !important; }
+.md-pane .toastui-editor-md-tab-style .md-visual { display: none; }
+.md-split-dragging .md-visual { pointer-events: none; }
+

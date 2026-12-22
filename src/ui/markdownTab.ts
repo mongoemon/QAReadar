@@ -48,8 +48,11 @@ import { createDocTabStrip } from './docTabStrip'
 import { el } from './dom'
 import { createFindBar } from './findBar'
 import { createViewFinder } from './viewFind'
+import { watchBrokenImages } from './markdown/brokenImages'
 import { createDiskSync } from './markdown/diskSync'
 import { createMarkdownSession } from './markdown/session'
+import { createVisualPane, type VisualPane } from './markdown/visualPane'
+import { createVisualSync, type VisualSync } from './markdown/visualSync'
 import { toast } from './toast'
 import type { TabController } from './types'
 
@@ -58,6 +61,7 @@ const WIDTH_KEY = 'mdreadar:read-width'
 const SPLIT_KEY = 'mdreadar:md-split'
 const SPLIT_KEY_STEP = 2
 const SIDE_EFFECT_DELAY_MS = 400
+const VISUAL_SYNC_DELAY_MS = 250
 const DEFAULT_NAME = 'untitled.md'
 
 const KIND: FileKind = {
@@ -142,7 +146,7 @@ export function createMarkdownTab(): TabController {
     setSet(next) {
       set = next
     },
-    editorText: () => editor.getMarkdown(),
+    editorText: () => sourceText(),
     show: () => loadActive(),
     renderTabs: () => renderDocTabs(),
     persist: session.persist,
@@ -152,6 +156,9 @@ export function createMarkdownTab(): TabController {
   let loading = false
   let clean = false
   let sideTimer: number | undefined
+  // The editable visual pane beside the source; both stay null where Toast UI has no split layout.
+  let visualPane: VisualPane | null = null
+  let visualSync: VisualSync | null = null
   let fontSize = Number(readStored(FONT_KEY)) || FONT_DEFAULT
   const storedWidth = readStored(WIDTH_KEY)
   let width: WidthPref = isWidthPref(storedWidth) ? storedWidth : 'normal'
@@ -197,6 +204,7 @@ export function createMarkdownTab(): TabController {
   const outline = el('aside', { class: 'md-outline' }, outlineList)
   outline.hidden = true
   const host = el('div', { class: 'md-host' })
+  watchBrokenImages(host)
   const body = el('div', { class: 'md-body' }, outline, host)
   const status = el('footer', { class: 'md-status', role: 'status' })
 
@@ -215,7 +223,13 @@ export function createMarkdownTab(): TabController {
   })
   editorReady = true
 
-  const viewFinder = createViewFinder(() => body.querySelector<HTMLElement>('.toastui-editor-ww-container .ProseMirror'))
+  /** The main editor's own WYSIWYG surface (Read & edit), not the one in the split view's right half. */
+  function mainRendered(): HTMLElement | null {
+    const all = body.querySelectorAll<HTMLElement>('.toastui-editor-ww-container .ProseMirror')
+    return Array.from(all).find((node) => !visualPane?.contains(node)) ?? null
+  }
+
+  const viewFinder = createViewFinder(mainRendered)
   const findBar = createFindBar({
     getText: () => editor.getMarkdown(),
     setText(text) {
@@ -265,10 +279,8 @@ export function createMarkdownTab(): TabController {
       editor.focus()
       return
     }
-    const rendered = host.querySelectorAll<HTMLElement>(
-      '.toastui-editor-ww-container .ProseMirror :is(h1,h2,h3,h4,h5,h6)',
-    )
-    rendered[index]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    const rendered = mainRendered()?.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')
+    rendered?.[index]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
   function refreshStatus(): void {
@@ -299,9 +311,16 @@ export function createMarkdownTab(): TabController {
     }, SIDE_EFFECT_DELAY_MS)
   }
 
+  /** The live document text, with any edit still waiting in the visual pane applied first. */
+  function sourceText(): string {
+    visualSync?.flush()
+    return editor.getMarkdown()
+  }
+
   function handleChange(): void {
     if (loading) return
     set = updateText(set, activeDoc(set).id, editor.getMarkdown())
+    visualSync?.sourceChanged()
     scheduleSideEffects()
     notify()
   }
@@ -319,6 +338,7 @@ export function createMarkdownTab(): TabController {
       text: normalised,
       savedText: wasClean ? normalised : doc.savedText,
     })
+    visualSync?.reset()
     renderDocTabs()
     refreshOutline()
     refreshStatus()
@@ -328,6 +348,7 @@ export function createMarkdownTab(): TabController {
 
   function switchTo(id: string): void {
     if (id === set.activeId) return
+    visualSync?.flush()
     set = setActive(set, id)
     loadActive()
   }
@@ -338,6 +359,7 @@ export function createMarkdownTab(): TabController {
   }
 
   function newDocument(): void {
+    visualSync?.flush()
     set = addDoc(set, session.blankDoc())
     loadActive()
     editor.focus()
@@ -347,7 +369,7 @@ export function createMarkdownTab(): TabController {
     const source = set.docs.find((d) => d.id === id)
     if (!source) return
     // Take the live editor text for the active doc (the debounced update may not have run yet).
-    const text = id === set.activeId ? editor.getMarkdown() : source.text
+    const text = id === set.activeId ? sourceText() : source.text
     // A copy is a new, unsaved document: no file link, so Save asks where to put it.
     const copy = makeDoc(copyName(source.name, set.docs.map((d) => d.name)), text, null, '')
     set = insertDocAfter(set, id, copy)
@@ -356,6 +378,7 @@ export function createMarkdownTab(): TabController {
   }
 
   function closeOthers(id: string): void {
+    visualSync?.flush()
     const others = otherDocs(set, id)
     const dirty = others.filter(isDocDirty)
     if (dirty.length > 0 && !window.confirm(t('md.confirmCloseOthers', { n: dirty.length }))) return
@@ -370,6 +393,7 @@ export function createMarkdownTab(): TabController {
   }
 
   function closeById(id: string): void {
+    visualSync?.flush()
     const doc = set.docs.find((d) => d.id === id)
     if (!doc) return
     if (isDocDirty(doc) && !window.confirm(t('md.confirmClose', { name: doc.name }))) return
@@ -379,6 +403,7 @@ export function createMarkdownTab(): TabController {
   }
 
   function setClean(on: boolean): void {
+    if (on) visualSync?.flush()
     clean = on
     element.classList.toggle('md-clean', on)
     cleanBtn.setAttribute('aria-pressed', String(on))
@@ -386,9 +411,9 @@ export function createMarkdownTab(): TabController {
     loading = true
     editor.changeMode(on ? 'wysiwyg' : 'markdown', true)
     loading = false
-    if (on) {
-      host.querySelector<HTMLElement>('.toastui-editor-ww-container .ProseMirror')?.focus()
-    }
+    if (on) mainRendered()?.focus()
+    // Edits made while the split view was hidden have not reached the visual pane yet.
+    else visualSync?.reset()
   }
 
   function setOutlineVisible(visible: boolean): void {
@@ -398,6 +423,7 @@ export function createMarkdownTab(): TabController {
   }
 
   function htmlDocument(): string {
+    visualSync?.flush()
     return buildHtmlDocument(activeDoc(set).name, editor.getHTML())
   }
 
@@ -408,7 +434,8 @@ export function createMarkdownTab(): TabController {
   }
 
   async function copyAsHtml(): Promise<void> {
-    const ok = await copyHtml(editor.getHTML(), editor.getMarkdown())
+    const markdown = sourceText()
+    const ok = await copyHtml(editor.getHTML(), markdown)
     toast(ok ? t('md.copiedHtml') : t('msg.clipboard'), !ok)
   }
 
@@ -481,6 +508,17 @@ export function createMarkdownTab(): TabController {
       ev.preventDefault()
     })
     splitReset.addEventListener('click', resetSplit)
+
+    // The right half becomes a second, editable WYSIWYG editor kept in step with the source.
+    visualPane = createVisualPane({ dark, onEdit: () => visualSync?.visualChanged() })
+    visualSync = createVisualSync({
+      source: { getMarkdown: () => editor.getMarkdown(), setMarkdown: (text) => editor.setMarkdown(text, false) },
+      visual: visualPane,
+      isActive: () => !clean,
+      delayMs: VISUAL_SYNC_DELAY_MS,
+    })
+    mdContainer.classList.add('md-has-visual')
+    mdContainer.append(visualPane.element)
   }
   setSplit(split, false)
 
@@ -603,11 +641,11 @@ export function createMarkdownTab(): TabController {
     },
     snapshot() {
       const current = activeDoc(set)
-      return { name: current.name, text: editor.getMarkdown(), handle: current.handle }
+      return { name: current.name, text: sourceText(), handle: current.handle }
     },
     markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
       const id = activeDoc(set).id
-      const text = editor.getMarkdown()
+      const text = sourceText()
       set = markDocSaved(updateText(set, id, text), id, savedName, savedHandle, text)
       disk.saved(id)
       renderDocTabs()
