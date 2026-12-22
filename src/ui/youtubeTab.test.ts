@@ -17,6 +17,8 @@ const info = {
 }
 const fetchVideoInfo = vi.fn()
 const fetchCues = vi.fn()
+const saveTextFile = vi.fn()
+const openTextFile = vi.fn()
 
 beforeEach(() => {
   vi.resetModules()
@@ -26,6 +28,13 @@ beforeEach(() => {
   vi.stubGlobal('location', { origin: 'https://qareadar.pages.dev' })
   fetchVideoInfo.mockReset().mockResolvedValue(info)
   fetchCues.mockReset().mockResolvedValue(cues)
+  saveTextFile.mockReset().mockResolvedValue({ name: 'saved.srt', handle: null })
+  openTextFile.mockReset()
+  vi.doMock('../lib/fileAccess', async (original) => ({
+    ...(await original<typeof import('../lib/fileAccess')>()),
+    saveTextFile,
+    openTextFile,
+  }))
   vi.doMock('../lib/youtube/transcript', async (original) => ({
     ...(await original<typeof import('../lib/youtube/transcript')>()),
     fetchVideoInfo,
@@ -35,6 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.doUnmock('../lib/youtube/transcript')
+  vi.doUnmock('../lib/fileAccess')
   vi.unstubAllGlobals()
 })
 
@@ -161,5 +171,57 @@ describe('YouTube tab', () => {
     expect([...tab.element.querySelectorAll('.yt-text')].map((n) => n.textContent)).toEqual(['Hi'])
     expect(one('.yt-player').hidden).toBe(true)
     expect(tab.snapshot().name).toBe('talk.srt')
+  })
+
+  it('downloads the subtitles as an .srt named after the video and language', async () => {
+    const { one, load } = await setup()
+    expect(one<HTMLButtonElement>('[aria-label="Download the subtitles as an .srt file"]').disabled).toBe(true)
+    await load('jNQXAC9IVRw')
+    dom.fire(one('[aria-label="Download the subtitles as an .srt file"]'), 'click')
+    await vi.waitFor(() => expect(saveTextFile).toHaveBeenCalled())
+    const [doc, , forceNew] = saveTextFile.mock.calls[0]
+    expect(doc.name).toBe('Me at the zoo.en.srt')
+    expect(doc.text).toContain('00:00:01,000 --> 00:00:03,000\nHello')
+    expect(forceNew).toBe(true)
+  })
+
+  it('marks auto-generated downloads in the file name', async () => {
+    fetchVideoInfo.mockResolvedValue({ ...info, tracks: [info.tracks[0]] })
+    const { one, load } = await setup()
+    await load('jNQXAC9IVRw')
+    dom.fire(one('[aria-label="Download the subtitles as an .srt file"]'), 'click')
+    await vi.waitFor(() => expect(saveTextFile).toHaveBeenCalled())
+    expect(saveTextFile.mock.calls[0][0].name).toBe('Me at the zoo.th.auto.srt')
+  })
+
+  it('plays a subtitle file along with the loaded video (web, where YouTube cannot be fetched)', async () => {
+    fetchVideoInfo.mockRejectedValue(new Error('CORS'))
+    const { tab, one, load } = await setup()
+    await load('jNQXAC9IVRw')
+    expect(one('.yt-frame').getAttribute('src')).toContain('/embed/jNQXAC9IVRw')
+    openTextFile.mockResolvedValue({ name: 'mine.srt', text: '1\n00:00:01,000 --> 00:00:02,000\nHi\n', handle: null })
+    dom.fire(one('[aria-label="Open a subtitle file (.srt / .vtt) and play it with this video"]'), 'click')
+    await vi.waitFor(() => expect([...tab.element.querySelectorAll('.yt-text')].map((n) => n.textContent)).toEqual(['Hi']))
+    expect(one('.yt-frame').getAttribute('src')).toContain('/embed/jNQXAC9IVRw')
+    expect(one('.yt-status').textContent).toMatch(/playing along with the video/)
+    expect(one('.yt-source').hidden).toBe(true)
+  })
+
+  it('switches between layouts and offers a palette command for each', async () => {
+    const { tab, one } = await setup()
+    expect(tab.element.getAttribute('data-layout')).toBe('side')
+    const select = one<HTMLSelectElement>('.yt-layout')
+    expect([...select.options].map((o) => o.value)).toEqual(['side', 'side-right', 'wide', 'stack', 'stack-up', 'float'])
+    select.value = 'stack'
+    dom.fire(select, 'change')
+    expect(tab.element.getAttribute('data-layout')).toBe('stack')
+    select.value = 'nonsense'
+    dom.fire(select, 'change')
+    expect(tab.element.getAttribute('data-layout')).toBe('side')
+    const ids = tab.commands!().map((c) => c.id)
+    expect(ids).toEqual(expect.arrayContaining(['youtube.layout.float', 'youtube.layout.stack-up']))
+    tab.commands!().find((c) => c.id === 'youtube.layout.float')!.run()
+    expect(tab.element.getAttribute('data-layout')).toBe('float')
+    expect(select.value).toBe('float')
   })
 })

@@ -5,6 +5,7 @@ import { copyText } from './clipboard'
 import { el } from './dom'
 import { icon } from './icons'
 import { showMenu, type MenuAt, type MenuItem } from './menu'
+import { enableTabReorder } from './tabReorder'
 import { toast } from './toast'
 
 /** What the strip needs from the tab that owns the documents. */
@@ -17,6 +18,8 @@ export interface DocTabStripOptions {
   duplicate(id: string): void
   close(id: string): void
   closeOthers(id: string): void
+  /** Drag-and-drop: put document `id` at `toIndex`. */
+  move(id: string, toIndex: number): void
   /** A mark before the name and the tooltip that explains it; null for an ordinary tab. */
   decorate?(doc: Doc): { readonly mark: Node; readonly title: string } | null
   /** More entries at the end of a document tab's context menu. */
@@ -37,7 +40,7 @@ function withKey(label: string, id: string): string {
 
 /**
  * The row of document tabs. Click switches, middle-click closes, right-click (or Shift+F10)
- * opens the document menu; double-clicking the empty part creates a new document.
+ * opens the document menu; dragging a tab reorders; double-clicking the empty part creates a new document.
  */
 export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
   const { commands } = options
@@ -101,7 +104,7 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     )
     close.addEventListener('click', () => options.close(doc.id))
 
-    const item = el('span', { class: selected ? 'doc-item active' : 'doc-item' }, tab, close)
+    const item = el('span', { class: selected ? 'doc-item active' : 'doc-item', draggable: 'true' }, tab, close)
     item.addEventListener('contextmenu', (ev) => {
       ev.preventDefault()
       ev.stopPropagation()
@@ -123,6 +126,15 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
   })
   element.addEventListener('dblclick', (ev) => {
     if (ev.target === element) options.newDocument()
+  })
+
+  enableTabReorder({
+    container: element,
+    itemSelector: '.doc-item',
+    onMove: (from, to) => {
+      const doc = options.getSet().docs[from]
+      if (doc) options.move(doc.id, to)
+    },
   })
 
   function render(): void {

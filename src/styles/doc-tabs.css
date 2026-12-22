@@ -63,3 +63,8 @@
 .find-input { flex: 1; min-width: 14ch; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); font: inherit; }
 .find-status { color: var(--ink-soft); font-size: 12px; }
 
+
+/* ── drag to reorder (document tabs and the main tabs) ── */
+.dragging { opacity: 0.45; }
+.doc-item.drop-before, .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+.doc-item.drop-after, .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }

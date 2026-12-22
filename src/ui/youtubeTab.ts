@@ -1,8 +1,9 @@
 // YouTube tab: paste a link, read every subtitle line, and follow the video — the line being spoken
 // is highlighted, and clicking a line jumps there. The picture can be flipped for practising from a
-// mirrored view. Opening / saving works on .srt files.
+// mirrored view. Subtitles can be saved as .srt and an .srt/.vtt file can be opened onto the current
+// video — that is how the web build, which cannot fetch from YouTube, gets its subtitles.
 import type { Command } from '../lib/commands'
-import type { FileHandleLike, FileKind, OpenedFile } from '../lib/fileAccess'
+import { openTextFile, saveTextFile, type FileHandleLike, type FileKind, type OpenedFile } from '../lib/fileAccess'
 import { localized, t } from '../lib/i18n'
 import { SendError, isDesktop } from '../lib/curl/send'
 import { activeCueIndex, parseSrt, toSrt, type Cue } from '../lib/youtube/cues'
@@ -18,13 +19,21 @@ import { createCueList } from './youtube/cueList'
 import { createPlayer } from './youtube/player'
 
 const KIND: FileKind = { description: 'Subtitles', mime: 'application/x-subrip', extensions: ['srt'] }
+const OPEN_KIND: FileKind = { ...KIND, extensions: ['srt', 'vtt'] }
 const DEFAULT_NAME = 'subtitles.srt'
+const FILE_OPTION = '-1'
 const MIN_RATE = 0.25
 const MAX_RATE = 2
 const RATE_STEP = 0.05
 const rounded = (rate: number): number => Math.round(rate * 100) / 100
 export const stepRate = (rate: number, direction: 1 | -1): number => Math.min(MAX_RATE, Math.max(MIN_RATE, rounded(rate + direction * RATE_STEP)))
 const VIEW_KEY = 'qareadar:youtube-view'
+
+const LAYOUT_KEY = 'qareadar:youtube-layout'
+/** Where the picture and the subtitles sit; see styles/youtube.css. */
+export const LAYOUTS = ['side', 'side-right', 'wide', 'stack', 'stack-up', 'float'] as const
+export type Layout = (typeof LAYOUTS)[number]
+const asLayout = (value: string | null): Layout => LAYOUTS.find((layout) => layout === value) ?? 'side'
 
 /** All: every line of the video. Now: only the line being spoken. */
 type View = 'all' | 'now'
@@ -46,11 +55,14 @@ export function createYoutubeTab(): TabController {
   let tracks: readonly CaptionTrack[] = []
   let videoId = ''
   let name = DEFAULT_NAME
+  let title = ''
+  let fileName: string | null = null
   let handle: FileHandleLike | null = null
   let flipH = false
   let flipV = false
   let status: () => string = () => t('yt.empty')
   let loading: AbortController | null = null
+  let layout: Layout = asLayout(readStored(LAYOUT_KEY))
   let view: View = readStored(VIEW_KEY) === 'now' ? 'now' : 'all'
   let nowIndex = -1
   let rate = 1
@@ -58,6 +70,7 @@ export function createYoutubeTab(): TabController {
 
   const input = el('input', { class: 'curl-input yt-url', type: 'text', spellcheck: 'false', autocomplete: 'off' })
   const loadBtn = el('button', { class: 'btn primary', type: 'button' })
+  const layoutSelect = el('select', { class: 'curl-input yt-layout' })
   const trackSelect = el('select', { class: 'curl-input yt-track' })
   const slowerBtn = iconButton('minus', () => t('yt.slower'), { variant: 'small ghost' })
   const fasterBtn = iconButton('plus', () => t('yt.faster'), { variant: 'small ghost' })
@@ -67,6 +80,8 @@ export function createYoutubeTab(): TabController {
   const flipVBtn = iconButton('flipVertical', () => t('yt.flipV'), { variant: 'small ghost', attrs: { 'aria-pressed': 'false' } })
   const follow = el('input', { type: 'checkbox', checked: '' })
   const copyBtn = iconButton('copy', () => t('yt.copy'), { variant: 'small ghost' })
+  const openSubBtn = iconButton('open', () => t('yt.openSubs'), { variant: 'small ghost' })
+  const downloadBtn = iconButton('download', () => t('yt.download'), { variant: 'small ghost' })
   const sourceNote = el('p', { class: 'yt-source' })
   const statusLine = el('p', { class: 'json-status yt-status', role: 'status' })
   const allBtn = el('button', { class: 'btn ghost small', type: 'button' })
@@ -90,11 +105,11 @@ export function createYoutubeTab(): TabController {
   const left = el(
     'div',
     { class: 'json-col yt-left' },
-    el('div', { class: 'pane-bar' }, input, loadBtn),
+    el('div', { class: 'pane-bar' }, input, loadBtn, layoutSelect),
     player.element,
     el('div', { class: 'pane-bar' }, trackSelect, slowerBtn, rateBtn, fasterBtn, flipHBtn, flipVBtn, fullscreenBtn),
   )
-  const right = el('div', { class: 'json-col yt-right' }, statusLine, sourceNote, el('div', { class: 'pane-bar' }, allBtn, nowBtn, followLabel, copyBtn), list.element, nowText)
+  const right = el('div', { class: 'json-col yt-right' }, statusLine, sourceNote, el('div', { class: 'pane-bar' }, allBtn, nowBtn, followLabel, openSubBtn, downloadBtn, copyBtn), list.element, nowText)
   const element = el('section', { class: 'pane json-pane yt-pane' }, left, right)
 
   const notify = (): void => listeners.forEach((listener) => listener())
@@ -104,6 +119,14 @@ export function createYoutubeTab(): TabController {
     if (index === nowIndex) return
     nowIndex = index
     nowText.textContent = index >= 0 ? cues[index].text : ''
+  }
+
+  function setLayout(next: Layout): void {
+    layout = next
+    writeStored(LAYOUT_KEY, layout)
+    element.setAttribute('data-layout', layout)
+    layoutSelect.value = layout
+    if (view === 'all') list.reveal()
   }
 
   function setView(next: View): void {
@@ -128,6 +151,7 @@ export function createYoutubeTab(): TabController {
     renderSource()
     statusLine.textContent = status()
     copyBtn.disabled = cues.length === 0
+    downloadBtn.disabled = cues.length === 0
   }
 
   function setStatus(next: () => string, kind = ''): void {
@@ -137,10 +161,12 @@ export function createYoutubeTab(): TabController {
   }
 
   function renderTracks(selected: CaptionTrack | null): void {
+    const fromFile = fileName === null ? [] : [Object.assign(el('option', { value: FILE_OPTION }, fileName), { selected: true })]
     trackSelect.replaceChildren(
+      ...fromFile,
       ...tracks.map((track, i) => {
         const option = el('option', { value: String(i) }, track.auto ? t('yt.auto', { name: track.name }) : track.name)
-        option.selected = track === selected
+        option.selected = fileName === null && track === selected
         return option
       }),
     )
@@ -161,6 +187,7 @@ export function createYoutubeTab(): TabController {
     const found = await fetchCues(track, signal)
     if (signal.aborted) return
     source = track
+    fileName = null
     showCues(found)
   }
 
@@ -177,6 +204,8 @@ export function createYoutubeTab(): TabController {
     cues = []
     tracks = []
     source = null
+    fileName = null
+    title = ''
     list.show([])
     renderTracks(null)
     // The video plays even when its subtitles cannot be had.
@@ -190,7 +219,8 @@ export function createYoutubeTab(): TabController {
       const info = await fetchVideoInfo(id, controller.signal)
       if (controller.signal.aborted) return
       tracks = info.tracks
-      name = `${fileSafe(info.title) || id}.srt`
+      title = fileSafe(info.title) || id
+      name = `${title}.srt`
       handle = null
       const first = preferredTrack(tracks)
       renderTracks(first)
@@ -231,13 +261,50 @@ export function createYoutubeTab(): TabController {
     toast(ok ? t('yt.copied') : t('msg.clipboard'), !ok)
   }
 
+  /** The name a saved copy gets: video title + language, so several languages do not collide. */
+  const downloadName = (): string =>
+    source ? `${title || videoId}.${fileSafe(source.languageCode) || 'subtitles'}${source.auto ? '.auto' : ''}.srt` : name
+
+  async function download(): Promise<void> {
+    if (cues.length === 0) return
+    try {
+      const saved = await saveTextFile({ name: downloadName(), text: toSrt(cues), handle: null }, KIND, true)
+      if (saved) toast(t('msg.saved', { name: saved.name }))
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), true)
+    }
+  }
+
+  async function openSubtitles(): Promise<void> {
+    try {
+      const file = await openTextFile([OPEN_KIND])
+      if (file) applyFile(file)
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), true)
+    }
+  }
+
+  /** A subtitle file replaces the lines but keeps the video, so it can be played along with it. */
+  function applyFile(file: OpenedFile): void {
+    loading?.abort()
+    loading = null
+    source = null
+    fileName = file.name
+    name = file.name
+    handle = file.handle
+    renderTracks(null)
+    if (!videoId) player.clear()
+    showCues(parseSrt(file.text))
+    setStatus(() => (cues.length === 0 ? t('yt.noCues') : t(videoId ? 'yt.fromFileVideo' : 'yt.fromFile', { n: cues.length })))
+  }
+
   loadBtn.addEventListener('click', () => void load())
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void load()
   })
   trackSelect.addEventListener('change', () => {
     const track = tracks[Number(trackSelect.value)]
-    if (!track || !videoId) return
+    if (!track || !videoId) return // the "from file" entry has no track behind it
     loading?.abort()
     const controller = new AbortController()
     loading = controller
@@ -245,6 +312,7 @@ export function createYoutubeTab(): TabController {
       if (!controller.signal.aborted) setStatus(() => errorText(error), 'error')
     })
   })
+  layoutSelect.addEventListener('change', () => setLayout(asLayout(layoutSelect.value)))
   allBtn.addEventListener('click', () => setView('all'))
   nowBtn.addEventListener('click', () => setView('now'))
   slowerBtn.addEventListener('click', () => setRate(stepRate(rate, -1)))
@@ -254,12 +322,16 @@ export function createYoutubeTab(): TabController {
   flipHBtn.addEventListener('click', () => setFlip(!flipH, flipV))
   flipVBtn.addEventListener('click', () => setFlip(flipH, !flipV))
   copyBtn.addEventListener('click', () => void copy())
+  openSubBtn.addEventListener('click', () => void openSubtitles())
+  downloadBtn.addEventListener('click', () => void download())
 
   localized(() => {
     input.setAttribute('aria-label', t('yt.urlAria'))
     input.placeholder = t('yt.placeholder')
     loadBtn.textContent = t('yt.load')
     trackSelect.setAttribute('aria-label', t('yt.track'))
+    layoutSelect.setAttribute('aria-label', t('yt.layout'))
+    layoutSelect.replaceChildren(...LAYOUTS.map((value) => Object.assign(el('option', { value }, t(`yt.layout.${value}`)), { selected: value === layout })))
     followLabel.lastElementChild!.textContent = t('yt.follow')
     allBtn.textContent = t('yt.viewAll')
     nowBtn.textContent = t('yt.viewNow')
@@ -269,10 +341,13 @@ export function createYoutubeTab(): TabController {
     setIconButton(fullscreenBtn, 'focus', t('yt.fullscreen'))
     setIconButton(flipHBtn, 'flipHorizontal', t('yt.flipH'))
     setIconButton(flipVBtn, 'flipVertical', t('yt.flipV'))
+    setIconButton(openSubBtn, 'open', t('yt.openSubs'))
+    setIconButton(downloadBtn, 'download', t('yt.download'))
     renderStatus()
   })
   renderTracks(null)
   setView(view)
+  setLayout(layout)
 
   const commands = (): Command[] => [
     { id: 'youtube.load', title: t('yt.cmd.load'), run: () => void load() },
@@ -283,6 +358,9 @@ export function createYoutubeTab(): TabController {
     { id: 'youtube.slower', title: t('yt.cmd.slower'), run: () => setRate(stepRate(rate, -1)) },
     { id: 'youtube.faster', title: t('yt.cmd.faster'), run: () => setRate(stepRate(rate, 1)) },
     { id: 'youtube.fullscreen', title: t('yt.cmd.fullscreen'), run: toggleFullscreen },
+    ...LAYOUTS.map((value) => ({ id: `youtube.layout.${value}`, title: t('yt.cmd.layout', { name: t(`yt.layout.${value}`) }), run: () => setLayout(value) })),
+    { id: 'youtube.openSubs', title: t('yt.cmd.openSubs'), run: () => void openSubtitles() },
+    { id: 'youtube.download', title: t('yt.cmd.download'), run: () => void download() },
     { id: 'youtube.copy', title: t('yt.cmd.copy'), run: () => void copy() },
   ]
 
@@ -294,19 +372,7 @@ export function createYoutubeTab(): TabController {
     kind: KIND,
     element,
     commands,
-    open(file: OpenedFile): void {
-      loading?.abort()
-      loading = null
-      videoId = ''
-      tracks = []
-      source = null
-      renderTracks(null)
-      player.clear()
-      name = file.name
-      handle = file.handle
-      showCues(parseSrt(file.text))
-      setStatus(() => (cues.length === 0 ? t('yt.noCues') : t('yt.fromFile', { n: cues.length })))
-    },
+    open: applyFile,
     snapshot: () => ({ name, text: toSrt(cues), handle }),
     markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
       name = savedName

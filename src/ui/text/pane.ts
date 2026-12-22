@@ -5,6 +5,7 @@ import { TABLE_EXTENSIONS } from '../../lib/csv'
 import {
   activeDoc,
   addDoc,
+  moveDoc,
   closeDoc,
   copyName,
   createDocSet,
@@ -215,6 +216,7 @@ export function createTextPane(host: PaneHost): TextPane {
     duplicate: duplicateById,
     close: closeById,
     closeOthers,
+    move: moveById,
     extraItems: (id) => host.splitItems(api, id),
   })
   const element = el('section', { class: 'pane te-pane' }, bar, docStrip.element, findBar.element, surface.element, csv.element, status)
@@ -419,6 +421,12 @@ export function createTextPane(host: PaneHost): TextPane {
     stash()
     set = setActive(set, id)
     loadActive()
+  }
+
+  function moveById(id: string, toIndex: number): void {
+    stash()
+    set = moveDoc(set, id, toIndex)
+    docStrip.render()
   }
 
   function newDocument(): void {

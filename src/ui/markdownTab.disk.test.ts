@@ -95,6 +95,7 @@ async function setup() {
     run,
     names: () => docNames(el),
     refresh: () => one<HTMLButtonElement>('.refresh-btn'),
+    refreshAll: () => el.querySelectorAll<HTMLButtonElement>('.refresh-btn')[1],
     warning: () => one<HTMLElement>('.disk-warn'),
   }
 }
@@ -179,6 +180,32 @@ describe('Markdown tab files on disk', () => {
     await run('md.refresh')
     expect(tab.snapshot().text).toBe('mine')
     await run('md.refresh')
+    expect(tab.snapshot().text).toBe('from disk')
+    expect(tab.isDirty()).toBe(false)
+  })
+
+  it('puts refresh all beside refresh, disabled while no document has a file', async () => {
+    const { refresh, refreshAll } = await setup()
+    expect(refreshAll().parentElement).toBe(refresh().parentElement)
+    expect(refreshAll().disabled).toBe(true)
+  })
+
+  it('refresh all reloads clean linked documents and leaves unsaved edits alone', async () => {
+    fake.session = { docs: [linked('a.md', 'one'), linked('b.md', 'two')], activeIndex: 0 }
+    fake.read = { status: 'ok', file: { name: 'a.md', text: 'from disk', handle, lastModified: 2000 } }
+    const { tab, run, refreshAll } = await setup()
+    expect(refreshAll().disabled).toBe(false)
+    fake.type('mine') // a.md (active) now has unsaved edits
+    await run('md.refreshAll')
+    expect(tab.snapshot().text).toBe('mine')
+    expect(dom.confirm).not.toHaveBeenCalled()
+  })
+
+  it('refresh all reloads the active document when it is clean', async () => {
+    fake.session = { docs: [linked('a.md', 'one')], activeIndex: 0 }
+    fake.read = { status: 'ok', file: { name: 'a.md', text: 'from disk', handle, lastModified: 2000 } }
+    const { tab, run } = await setup()
+    await run('md.refreshAll')
     expect(tab.snapshot().text).toBe('from disk')
     expect(tab.isDirty()).toBe(false)
   })

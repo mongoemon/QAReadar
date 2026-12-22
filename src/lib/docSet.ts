@@ -126,3 +126,17 @@ export function parseDrafts(raw: string | null): Draft[] {
     return typeof name === 'string' && typeof text === 'string' ? [{ name, text }] : []
   })
 }
+
+/** A copy of `items` with the entry at `from` moved so it ends up at index `to`. */
+export function moveItem<T>(items: readonly T[], from: number, to: number): readonly T[] {
+  if (from === to || from < 0 || from >= items.length || to < 0 || to >= items.length) return items
+  const rest = items.filter((_, i) => i !== from)
+  return [...rest.slice(0, to), items[from], ...rest.slice(to)]
+}
+
+/** Move document `id` so it sits at `toIndex`; the active document stays the same. */
+export function moveDoc(set: DocSet, id: string, toIndex: number): DocSet {
+  const from = set.docs.findIndex((d) => d.id === id)
+  const docs = moveItem(set.docs, from, toIndex)
+  return docs === set.docs ? set : { ...set, docs }
+}

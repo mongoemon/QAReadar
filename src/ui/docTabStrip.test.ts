@@ -35,6 +35,7 @@ async function setup(extra: Partial<DocTabStripOptions> = {}) {
     duplicate: vi.fn(),
     close: vi.fn(),
     closeOthers: vi.fn(),
+    move: vi.fn(),
     ...extra,
   }
   const strip = createDocTabStrip(options)
@@ -95,5 +96,11 @@ describe('document tab strip', () => {
     expect(tab(0).textContent).toBe('! a.md')
     expect(tab(0).getAttribute('title')).toBe('file is gone')
     expect(tab(1).getAttribute('title')).toBe('b.md')
+  })
+
+  it('makes every document tab draggable', async () => {
+    const { strip } = await setup()
+    const items = [...strip.element.querySelectorAll('.doc-item')]
+    expect(items.map((i) => i.getAttribute('draggable'))).toEqual(['true', 'true'])
   })
 })

@@ -1,3 +1,5 @@
+import { moveItem } from './lib/docSet'
+import { enableTabReorder } from './ui/tabReorder'
 import './style.css'
 import type { Command } from './lib/commands'
 import { attachChangelog } from './ui/changelog'
@@ -42,7 +44,7 @@ const mergeTab = createMergeTab(STARTER_MERGE)
 const pdfTab = createPdfTab()
 const curlTab = createCurlTab()
 const youtubeTab = createYoutubeTab()
-const tabs: TabController[] = [markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab, youtubeTab]
+let tabs: readonly TabController[] = [markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab, youtubeTab]
 let active: TabController = tabs[0]
 
 /** Kind used by the open picker and drag-drop: includes convertible extras, unlike save. */
@@ -66,7 +68,7 @@ const tabButtons = new Map<TabController, HTMLButtonElement>()
 const tabList = el('div', { class: 'tabs', role: 'tablist' })
 for (const tab of tabs) {
   const label = el('span', {})
-  const button = el('button', { class: 'tab', role: 'tab', type: 'button' }, icon(TAB_ICONS[tab.id] ?? 'fileText'), label)
+  const button = el('button', { class: 'tab', role: 'tab', type: 'button', draggable: 'true' }, icon(TAB_ICONS[tab.id] ?? 'fileText'), label)
   const render = (): void => {
     label.textContent = tab.label
     const key = shortcutLabel(`tab.${tab.id}`)
@@ -78,6 +80,15 @@ for (const tab of tabs) {
   tabButtons.set(tab, button)
   tabList.append(button)
 }
+// Drag a tab to reorder; Next/Previous tab follow the new order.
+enableTabReorder({
+  container: tabList,
+  itemSelector: '.tab',
+  onMove: (from, to) => {
+    tabs = moveItem(tabs, from, to)
+    tabList.append(...tabs.map((tab) => tabButtons.get(tab)).filter((b): b is HTMLButtonElement => !!b))
+  },
+})
 
 const chipName = el('span', { class: 'chip-name' })
 const chipDot = el('span', { class: 'chip-dot' })

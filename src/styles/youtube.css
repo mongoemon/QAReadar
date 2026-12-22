@@ -1,6 +1,7 @@
 /* ── YouTube tab (reuses the two-column .json-pane layout) ── */
 .yt-left { overflow: auto; }
 .yt-url { flex: 1; }
+.yt-layout { flex: none; width: 17em; max-width: 45%; }
 .yt-track { flex: 1; min-width: 0; }
 .yt-player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; border: 1px solid var(--line); }
 .yt-player:fullscreen { aspect-ratio: auto; border: 0; }
@@ -47,6 +48,28 @@
 }
 .yt-now[hidden], .yt-cues[hidden] { display: none; }
 .yt-pane .pane-bar .btn[aria-pressed='true'] { color: var(--accent); }
+
+/* Layouts: the picture (.yt-left) and the subtitles (.yt-right) are two grid cells; data-layout moves them. */
+.yt-pane[data-layout='stack'], .yt-pane[data-layout='stack-up'], .yt-pane[data-layout='float'] { grid-template-columns: minmax(0, 1fr); }
+.yt-pane[data-layout='stack'], .yt-pane[data-layout='float'] { grid-template-rows: auto minmax(0, 1fr); }
+.yt-pane[data-layout='stack-up'] { grid-template-rows: minmax(0, 1fr) auto; }
+.yt-pane[data-layout='stack-up'] .yt-left { order: 2; }
+/* Keep the picture from eating the whole height, so the text always has room. */
+.yt-pane[data-layout='stack'] .yt-player, .yt-pane[data-layout='stack-up'] .yt-player { width: min(100%, calc(46vh * 16 / 9)); margin-inline: auto; }
+.yt-pane[data-layout='float'] .yt-player:not(:fullscreen) {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  width: min(360px, 42vw);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+.yt-pane[data-layout='float'] .yt-now { font-size: clamp(24px, 3.4vw, 44px); }
+@media (min-width: 761px) {
+  .yt-pane[data-layout='side-right'] { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .yt-pane[data-layout='side-right'] .yt-left { order: 2; }
+  .yt-pane[data-layout='wide'] { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); }
+}
 
 @media (max-width: 760px) {
   .yt-pane { grid-auto-rows: minmax(360px, auto); }

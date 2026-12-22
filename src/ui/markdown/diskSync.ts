@@ -20,6 +20,8 @@ export interface DiskHost {
 
 export interface DiskSync {
   readonly refreshButton: HTMLButtonElement
+  /** Reloads every open document that has a file; sits beside `refreshButton`. */
+  readonly refreshAllButton: HTMLButtonElement
   readonly warning: HTMLElement
   stampOf(id: string): number | undefined
   setStamp(id: string, stamp: number): void
@@ -32,6 +34,8 @@ export interface DiskSync {
   check(): Promise<void>
   /** Reload the active document from its file, reporting problems as toasts. */
   refresh(): void
+  /** Reload every linked document that has no unsaved edits, reporting one summary toast. */
+  refreshAll(): void
   /** Update the button and warning for the active document. */
   render(): void
   /** Re-apply the warning's text after a language change. */
@@ -46,6 +50,7 @@ export function createDiskSync(host: DiskHost): DiskSync {
   let checking = false
 
   const refreshButton = iconButton('refresh', () => t('md.refresh'), { variant: 'ghost refresh-btn' })
+  const refreshAllButton = iconButton('refreshAll', () => t('md.refreshAll'), { variant: 'ghost refresh-btn' })
   const warningText = el('span', {})
   const warning = el(
     'span',
@@ -111,6 +116,59 @@ export function createDiskSync(host: DiskHost): DiskSync {
 
   const refresh = (): void => void reload().catch((e) => toast(String(e), true))
 
+  /**
+   * Reload every linked document. Documents with unsaved edits are skipped rather than
+   * prompting once per file, so nothing the user typed is ever discarded by this action.
+   */
+  async function reloadAll(): Promise<void> {
+    const linked = host.getSet().docs.filter((d) => d.handle)
+    if (linked.length === 0) {
+      toast(t('md.refreshAllNoFiles'), true)
+      return
+    }
+    let changed = 0
+    let same = 0
+    let skipped = 0
+    for (const { id, handle } of linked) {
+      if (!handle) continue
+      const result = await readHandle(handle, true)
+      if (result.status === 'missing') {
+        states.set(id, 'missing')
+        skipped++
+        continue
+      }
+      if (result.status !== 'ok') {
+        skipped++
+        continue
+      }
+      // The user may have edited or closed the document while we were reading.
+      const current = host.getSet().docs.find((d) => d.id === id)
+      if (!current || isDocDirty(current)) {
+        skipped++
+        continue
+      }
+      const { file } = result
+      if (file.lastModified !== undefined) stamps.set(id, file.lastModified)
+      states.delete(id)
+      if (file.text === current.text) same++
+      else changed++
+      host.setSet(replaceDoc(host.getSet(), id, { ...current, name: file.name, text: file.text, savedText: file.text }))
+    }
+    host.show()
+    host.renderTabs()
+    toast(
+      [
+        t('md.refreshAllDone', { changed, same }),
+        skipped > 0 ? t('md.refreshAllSkipped', { skipped }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      skipped > 0 && changed + same === 0,
+    )
+  }
+
+  const refreshAll = (): void => void reloadAll().catch((e) => toast(String(e), true))
+
   async function restamp(id: string, handle: FileHandleLike | null): Promise<void> {
     if (!handle) return
     const result = await statHandle(handle)
@@ -129,9 +187,13 @@ export function createDiskSync(host: DiskHost): DiskSync {
       : state === 'changed'
         ? t('md.refreshChanged')
         : t('md.refreshTip')
+    const hasLinked = host.getSet().docs.some((d) => d.handle)
+    refreshAllButton.disabled = !hasLinked
+    refreshAllButton.title = hasLinked ? t('md.refreshAllTip') : t('md.refreshAllNoFiles')
   }
 
   refreshButton.addEventListener('click', refresh)
+  refreshAllButton.addEventListener('click', refreshAll)
   // Re-check files when the user comes back from another app (where they may have edited them).
   window.addEventListener('focus', () => void check())
   document.addEventListener('visibilitychange', () => {
@@ -140,6 +202,7 @@ export function createDiskSync(host: DiskHost): DiskSync {
 
   return {
     refreshButton,
+    refreshAllButton,
     warning,
     stampOf: (id) => stamps.get(id),
     setStamp: (id, stamp) => void stamps.set(id, stamp),
@@ -152,6 +215,7 @@ export function createDiskSync(host: DiskHost): DiskSync {
     restamp,
     check,
     refresh,
+    refreshAll,
     render,
     localize() {
       warning.title = t('md.diskWarnTip')

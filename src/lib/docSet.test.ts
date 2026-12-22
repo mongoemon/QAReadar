@@ -9,6 +9,8 @@ import {
   isDocDirty,
   keepOnly,
   markDocSaved,
+  moveDoc,
+  moveItem,
   otherDocs,
   parseDrafts,
   serializeDrafts,
@@ -152,5 +154,30 @@ describe('steppedId', () => {
 
   it('stays put with a single document', () => {
     expect(steppedId(createDocSet(doc('a')), 1)).toBe('a')
+  })
+})
+
+describe('moveItem / moveDoc', () => {
+  it('moves an entry forward and backward without touching the input', () => {
+    const src = ['a', 'b', 'c', 'd']
+    expect(moveItem(src, 0, 2)).toEqual(['b', 'c', 'a', 'd'])
+    expect(moveItem(src, 3, 1)).toEqual(['a', 'd', 'b', 'c'])
+    expect(src).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('returns the same array for no-op or out-of-range moves', () => {
+    const src = ['a', 'b']
+    expect(moveItem(src, 1, 1)).toBe(src)
+    expect(moveItem(src, 5, 0)).toBe(src)
+    expect(moveItem(src, 0, 9)).toBe(src)
+  })
+
+  it('reorders documents and keeps the active one', () => {
+    const mk = (id: string): Doc => ({ id, name: id, text: '', savedText: '', handle: null })
+    const set = addDoc(addDoc(createDocSet(mk('a')), mk('b')), mk('c'))
+    const moved = moveDoc(set, 'c', 0)
+    expect(moved.docs.map((d) => d.id)).toEqual(['c', 'a', 'b'])
+    expect(moved.activeId).toBe('c')
+    expect(moveDoc(set, 'zzz', 0)).toBe(set)
   })
 })

@@ -4,12 +4,12 @@ import '@toast-ui/editor/dist/theme/toastui-editor-dark.css'
 import { sanitizeMarkdownHtml } from '../lib/sanitizeHtml'
 import type { Command } from '../lib/commands'
 import { localized, t } from '../lib/i18n'
-import { copyText } from './clipboard'
 import { iconButton, setIconButton, type IconName } from './icons'
 import { showMenu } from './menu'
 import {
   activeDoc,
   addDoc,
+  moveDoc,
   closeDoc,
   copyName,
   insertDocAfter,
@@ -169,7 +169,7 @@ export function createMarkdownTab(): TabController {
   const bar = el(
     'div',
     { class: 'pane-bar' },
-    disk.refreshButton,
+    el('span', { class: 'btn-group' }, disk.refreshButton, disk.refreshAllButton),
     disk.warning,
     el('span', { class: 'btn-group' }, outlineBtn, findBtn),
     cleanBtn,
@@ -184,6 +184,7 @@ export function createMarkdownTab(): TabController {
     duplicate: duplicateById,
     close: closeById,
     closeOthers,
+    move: moveById,
     decorate: (doc) =>
       disk.isMissing(doc.id)
         ? {
@@ -329,6 +330,11 @@ export function createMarkdownTab(): TabController {
     if (id === set.activeId) return
     set = setActive(set, id)
     loadActive()
+  }
+
+  function moveById(id: string, toIndex: number): void {
+    set = moveDoc(set, id, toIndex)
+    docStrip.render()
   }
 
   function newDocument(): void {
@@ -478,7 +484,7 @@ export function createMarkdownTab(): TabController {
   }
   setSplit(split, false)
 
-  // Right-click on a link (rendered preview or WYSIWYG): open it in a new browser tab or copy it.
+  // Right-click on a link (rendered preview or WYSIWYG): open it in a new browser tab.
   host.addEventListener('contextmenu', (ev) => {
     const target = ev.target instanceof Element ? ev.target.closest('a[href]') : null
     const url = target ? webUrl(target.getAttribute('href')) : null
@@ -488,7 +494,6 @@ export function createMarkdownTab(): TabController {
     showMenu(
       [
         { label: t('md.openLinkNewTab'), run: () => void window.open(url, '_blank', 'noopener,noreferrer') },
-        { label: t('md.copyLink'), run: () => void copyText(url) },
       ],
       { x: ev.clientX, y: ev.clientY },
       t('md.linkMenuAria'),
@@ -546,6 +551,7 @@ export function createMarkdownTab(): TabController {
 
   const commands = (): Command[] => [
     { id: 'md.refresh', title: t('md.cmd.refresh'), run: disk.refresh },
+    { id: 'md.refreshAll', title: t('md.cmd.refreshAll'), run: disk.refreshAll },
     { id: 'md.clean', title: t('md.cmd.clean'), run: () => setClean(!clean) },
     { id: 'md.outline', title: t('md.cmd.outline'), run: () => setOutlineVisible(Boolean(outline.hidden)) },
     { id: 'md.find', title: t('md.cmd.find'), run: () => findBar.open(false) },
