@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'analytics-worker/**/*.test.js'],
     pool: 'vmThreads',
     coverage: {
       // Count every source file, not only the ones a test happens to import.

@@ -1,0 +1,12 @@
+name = "qareadar-stats"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Run `npx wrangler d1 create qareadar-stats` and paste the database_id it prints.
+[[d1_databases]]
+binding = "DB"
+database_name = "qareadar-stats"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+# The owner's token for GET /stats is a secret, not a setting:
+#   npx wrangler secret put STATS_TOKEN

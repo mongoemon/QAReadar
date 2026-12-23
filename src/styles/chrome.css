@@ -34,6 +34,32 @@
 
 /* ── feedback / support dialog (reuses the changelog box) ── */
 .feedback { width: min(480px, calc(100vw - 32px)); }
+/* Guide (left) + support (right). Each column scrolls on its own; they stack on a narrow window. */
+.feedback.help { width: min(980px, calc(100vw - 32px)); height: min(80vh, 760px); }
+.help-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); flex: 1; min-height: 0; font: 14px/1.6 var(--sans); }
+.help-guide, .help-side { min-height: 0; overflow: auto; padding: 4px 18px 18px; }
+.help-side { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.help-guide h3, .help-side h3 { margin: 14px 0 6px; font: italic 700 1.1rem/1.2 var(--serif); }
+.help-intro { margin: 0 0 4px; }
+.help-privacy { margin: 0 0 8px; color: var(--ink-soft); font-size: 12.5px; }
+.help-tool { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.help-tool header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.help-tool h4, .help-tips-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+.help-tool h4 .icon { color: var(--accent); }
+.help-key { color: var(--ink-soft); font-size: 11px; }
+.help-sum { margin: 4px 0 2px; font-weight: 600; font-size: 13px; }
+.help-points { margin: 2px 0 0; padding-left: 18px; color: var(--ink-soft); font-size: 12.5px; line-height: 1.55; }
+.help-tips { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.help-side .fb-support { margin: 0 0 14px; padding: 0; border: 0; }
+.help-side .fb-qr-box { margin: 0 0 10px; }
+.help-side .fb-form { padding-top: 12px; border-top: 1px dashed var(--line); }
+.help-side .fb-form h3 { margin: 0 0 2px; }
+@media (max-width: 760px) {
+  .feedback.help { height: min(88vh, 900px); }
+  .help-body { grid-template-columns: 1fr; overflow: auto; }
+  .help-guide, .help-side { overflow: visible; }
+  .help-side { border-left: 0; border-top: 1px solid var(--line); }
+}
 .fb-form { display: grid; gap: 8px; padding-top: 12px; }
 .fb-form label { color: var(--ink-soft); font-size: 12px; }
 .fb-field { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
@@ -134,3 +160,27 @@
 .chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .actions { display: flex; gap: 6px; }
 
+
+/* Opt-in usage statistics: first-run banner and the switch in Guide & support. */
+.usage-banner {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 14px 16px;
+  background: var(--panel, #fff);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+.usage-banner p { margin: 0; color: var(--ink-soft); font-size: 12.5px; line-height: 1.5; }
+.usage-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.usage-toggle { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; color: var(--ink-soft); font-size: 12px; line-height: 1.45; cursor: pointer; }
+.usage-toggle input { margin-top: 2px; }
+.usage-toggle[hidden] { display: none; }
+body.zen .usage-banner { display: none; }

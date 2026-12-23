@@ -26,6 +26,8 @@ import { shortcutLabel, withShortcuts } from './lib/shortcuts'
 import { createShortcutsDialog, type ShortcutGroup } from './ui/shortcutsDialog'
 import { toast } from './ui/toast'
 import type { TabController } from './ui/types'
+import { createUsageReporter } from './lib/usage'
+import { attachUsageConsent } from './ui/usageConsent'
 
 const THEME_KEY = 'mdreadar:theme'
 
@@ -95,7 +97,7 @@ const langBtn = iconButton('languages', () => t('top.lang'), { variant: 'ghost l
 const focusBtn = iconButton('focus', () => t('top.focus'), { variant: 'ghost', shortcut: () => shortcutLabel('view.focus') })
 const commandBtn = iconButton('command', () => t('top.command'), { variant: 'ghost', shortcut: () => shortcutLabel('view.palette') })
 const shortcutsBtn = iconButton('keyboard', () => t('top.shortcuts'), { variant: 'ghost', shortcut: () => shortcutLabel('help.shortcuts') })
-const feedbackBtn = iconButton('bug', () => t('fb.top'), { variant: 'ghost' })
+const feedbackBtn = iconButton('lifeBuoy', () => t('fb.top'), { variant: 'ghost' })
 const THEME_ICONS: Record<ThemePref, IconName> = { auto: 'monitor', light: 'sun', dark: 'moon' }
 
 const REPO_URL = 'https://github.com/mongoemon/QAReadar'
@@ -120,15 +122,27 @@ function githubLink(): HTMLAnchorElement {
   return link
 }
 
+const PLATFORM = (window as unknown as { qaDesktop?: unknown }).qaDesktop ? 'Desktop' : 'Web'
+
+// Opt-in statistics (which tool is opened; see docs/PRIVACY.md). Paste the Worker URL here after
+// deploying analytics-worker/ (e.g. https://qareadar-stats.<account>.workers.dev/e). While empty
+// the app never asks and never sends anything.
+const usage = createUsageReporter({
+  endpoint: '',
+  version: __APP_VERSION__,
+  platform: PLATFORM,
+  storage: { get: readStored, set: writeStored },
+})
+
 const feedback = createFeedbackDialog({
   version: __APP_VERSION__,
+  usage,
   repoUrl: REPO_URL,
-  kofiUrl: 'https://ko-fi.com/mongoemon',
   // Paste the Apps Script web app URL here after deploying apps-script/Feedback.gs (see its header).
   // While empty, the form offers "Open as a GitHub issue" only.
   endpoint: '',
   qrSrc: './promptpay-qr.png',
-  platform: (window as unknown as { qaDesktop?: unknown }).qaDesktop ? 'Desktop' : 'Web',
+  platform: PLATFORM,
 })
 feedbackBtn.addEventListener('click', feedback.open)
 
@@ -211,6 +225,7 @@ function activate(tab: TabController): void {
   for (const other of tabs) other.element.hidden = other !== tab
   renderToolSwitch()
   refreshChip()
+  usage.track(tab.id)
 }
 
 // ── samples (nothing is preloaded: each tool's example opens on demand) ──
@@ -347,6 +362,7 @@ window.addEventListener('beforeunload', (ev) => {
 
 applyTheme()
 activate(active)
+attachUsageConsent(usage)
 void files.refreshRecents()
 
 // Offline support is best-effort: a failed registration must not affect the app.

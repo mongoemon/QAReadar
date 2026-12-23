@@ -8,18 +8,23 @@ import {
   type FeedbackKind,
   type FeedbackPlatform,
 } from '../lib/feedback'
+import { GUIDE_TOOLS, guidePoints } from '../lib/helpGuide'
 import { localized, t, type MessageKey } from '../lib/i18n'
+import { shortcutLabel } from '../lib/shortcuts'
+import type { UsageReporter } from '../lib/usage'
 import { el } from './dom'
 import { icon, iconButton } from './icons'
+import { usageToggle } from './usageConsent'
 
 export interface FeedbackDialogOptions {
   readonly version: string
   readonly repoUrl: string
-  readonly kofiUrl: string
   /** Apps Script web app URL (apps-script/Feedback.gs). Empty: the form falls back to a GitHub issue. */
   readonly endpoint: string
   readonly qrSrc: string
   readonly platform: FeedbackPlatform
+  /** Opt-in statistics; when present (and available) the dialog shows the on/off switch. */
+  readonly usage?: UsageReporter
 }
 
 export interface FeedbackDialog {
@@ -29,13 +34,47 @@ export interface FeedbackDialog {
 const SEND_COOLDOWN_MS = 30_000 // one message per 30 s after a success
 const RETRY_COOLDOWN_MS = 5_000 // and a short wait before retrying after a failure
 
-function externalLink(href: string, iconName: 'heart' | 'bug', label: () => string): HTMLAnchorElement {
+function externalLink(href: string, iconName: 'bug', label: () => string): HTMLAnchorElement {
   const text = el('span', { class: 'btn-label' })
   const link = el('a', { class: 'btn with-icon fb-link', href, target: '_blank', rel: 'noopener noreferrer' }, icon(iconName), text)
   localized(() => {
     text.textContent = label()
   })
   return link
+}
+
+/** Left column: what each tool does, in the order of the tool menu. */
+function guideBlock(): HTMLElement {
+  const heading = el('h3', { id: 'help-guide-title' })
+  const intro = el('p', { class: 'help-intro' })
+  const privacy = el('p', { class: 'help-privacy' })
+  const tools = GUIDE_TOOLS.map((tool) => {
+    const name = el('h4', {}, icon(tool.icon, 16), el('span', { class: 'help-name' }))
+    const key = el('kbd', { class: 'help-key' })
+    const summary = el('p', { class: 'help-sum' })
+    const points = el('ul', { class: 'help-points' })
+    const card = el('article', { class: 'help-tool' }, el('header', {}, name, key), summary, points)
+    localized(() => {
+      name.querySelector('.help-name')!.textContent = t(tool.name)
+      const combo = shortcutLabel(`tab.${tool.id}`)
+      key.textContent = combo ?? ''
+      key.hidden = !combo
+      summary.textContent = t(tool.summary)
+      points.replaceChildren(...guidePoints(t(tool.points)).map((text) => el('li', {}, text)))
+    })
+    return card
+  })
+  const tipsHeading = el('h4', { class: 'help-tips-title' })
+  const tipsList = el('ul', { class: 'help-points' })
+  localized(() => {
+    heading.textContent = t('help.guide')
+    intro.textContent = t('help.intro')
+    privacy.textContent = t('help.privacy')
+    const [title, ...rest] = guidePoints(t('help.tips', { palette: shortcutLabel('view.palette') ?? 'Ctrl+K' }))
+    tipsHeading.textContent = title ?? ''
+    tipsList.replaceChildren(...rest.map((text) => el('li', {}, text)))
+  })
+  return el('section', { class: 'help-guide', 'aria-labelledby': 'help-guide-title' }, heading, intro, privacy, ...tools, el('div', { class: 'help-tips' }, tipsHeading, tipsList))
 }
 
 function supportBlock(options: FeedbackDialogOptions): HTMLElement {
@@ -56,9 +95,8 @@ function supportBlock(options: FeedbackDialogOptions): HTMLElement {
     'div',
     { class: 'fb-links' },
     externalLink(`${options.repoUrl}/issues`, 'bug', () => t('fb.issues')),
-    externalLink(options.kofiUrl, 'heart', () => t('fb.kofi')),
   )
-  return el('section', { class: 'fb-support' }, heading, links, qrBox)
+  return el('section', { class: 'fb-support' }, heading, qrBox, links, ...(options.usage ? [usageToggle(options.usage)] : []))
 }
 
 /** Native <dialog>: focus trapping, Esc to close and the backdrop come for free. */
@@ -93,9 +131,11 @@ export function createFeedbackDialog(options: FeedbackDialogOptions): FeedbackDi
     }
     const placeholder = (): string => (currentKind() === 'bug' ? t('fb.msg.bug') : t('fb.msg.idea'))
 
+    const reportHeading = el('h3')
     const form = el(
       'form',
       { class: 'fb-form' },
+      reportHeading,
       kindLabel,
       kind,
       name,
@@ -107,6 +147,7 @@ export function createFeedbackDialog(options: FeedbackDialogOptions): FeedbackDi
 
     localized(() => {
       title.textContent = t('fb.title')
+      reportHeading.textContent = t('fb.report')
       kindLabel.textContent = t('fb.kind')
       kindOptions.forEach((option, i) => (option.textContent = t(i === 0 ? 'fb.kind.bug' : 'fb.kind.idea')))
       name.placeholder = t('fb.name')
@@ -151,9 +192,9 @@ export function createFeedbackDialog(options: FeedbackDialogOptions): FeedbackDi
 
     const box = el(
       'dialog',
-      { class: 'changelog feedback', 'aria-labelledby': 'fb-title' },
+      { class: 'changelog feedback help', 'aria-labelledby': 'fb-title' },
       el('header', { class: 'cl-head' }, title, close),
-      el('div', { class: 'cl-body fb-body' }, form, supportBlock(options)),
+      el('div', { class: 'help-body' }, guideBlock(), el('aside', { class: 'help-side' }, supportBlock(options), form)),
     )
     close.addEventListener('click', () => box.close())
     box.addEventListener('click', (ev) => {
