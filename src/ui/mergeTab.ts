@@ -1,3 +1,4 @@
+import { captureTextSave } from './saveTarget'
 import type { Command } from '../lib/commands'
 import { openTextFile, type FileHandleLike, type FileKind, type OpenedFile } from '../lib/fileAccess'
 import { looksBinary } from '../lib/fileKind'
@@ -190,6 +191,7 @@ export function createMergeTab(sample: { readonly manual: Starter; readonly auto
   let recomputeTimer: number | undefined
   let handle: FileHandleLike | null = null
   let savedName: string | null = null
+  let documentVersion = 0
   let savedText = ''
   let merged = ''
 
@@ -270,6 +272,7 @@ export function createMergeTab(sample: { readonly manual: Starter; readonly auto
   }
 
   function loadInto(side: Side, file: OpenedFile): void {
+    documentVersion++
     if (looksBinary(file.text)) {
       toast(t('msg.unsupported', { name: file.name }), true)
       return
@@ -367,6 +370,7 @@ export function createMergeTab(sample: { readonly manual: Starter; readonly auto
   savedText = merged
 
   function loadSample(): void {
+    documentVersion++
     handle = null
     savedName = null
     for (const [side, starter] of [['left', sample.manual], ['right', sample.automate]] as const) {
@@ -402,6 +406,14 @@ export function createMergeTab(sample: { readonly manual: Starter; readonly auto
     { id: 'merge.loadRight', title: t('mg.cmd.loadRight'), run: () => void pickFile('right') },
   ]
 
+  const snapshot = () => ({ name: suggestedName(), text: merged, handle })
+  function markSaved(name: string, savedHandle: FileHandleLike | null, writtenText = merged): void {
+    savedName = name
+    handle = savedHandle
+    savedText = writtenText
+    notify()
+  }
+
   return {
     id: 'merge',
     get label() {
@@ -426,13 +438,9 @@ export function createMergeTab(sample: { readonly manual: Starter; readonly auto
       loadInto(side, file)
       return true
     },
-    snapshot: () => ({ name: suggestedName(), text: merged, handle }),
-    markSaved(name: string, savedHandle: FileHandleLike | null): void {
-      savedName = name
-      handle = savedHandle
-      savedText = merged
-      notify()
-    },
+    snapshot,
+    markSaved,
+    captureSave: () => captureTextSave(snapshot(), () => documentVersion, markSaved),
     isDirty: () => merged !== savedText,
     onChange(listener: () => void): void {
       listeners.push(listener)

@@ -14,6 +14,7 @@ export interface Splits {
   readonly element: HTMLElement
   /** The split the toolbar, Save and Open act on. */
   active(): TextPane
+  paneFor(id: string): TextPane | undefined
   commands(): Command[]
   isDirty(): boolean
 }
@@ -34,6 +35,7 @@ export function createSplits(changed: () => void): Splits {
       const index = panes.indexOf(pane)
       if (index === -1) return
       panes.splice(index, 1)
+      pane.dispose()
       pane.element.remove()
       if (active === pane) active = panes[Math.min(index, panes.length - 1)]
       renderSplits()
@@ -113,6 +115,7 @@ export function createSplits(changed: () => void): Splits {
   return {
     element,
     active: () => active,
+    paneFor: (id) => panes.find((pane) => pane.containsDoc(id)),
     commands: () => [
       ...active.commands(),
       { id: 'text.split', title: t('te.cmd.split'), run: () => moveDoc(active, active.activeId(), null) },

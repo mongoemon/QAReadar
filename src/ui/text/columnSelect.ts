@@ -52,7 +52,7 @@ const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
 
 const NAVIGATION_KEYS: readonly string[] = ['Home', 'End', 'PageUp', 'PageDown', 'Enter']
 
-export function createColumnSelection(host: ColumnHost): ColumnSelection {
+export function createColumnSelection(host: ColumnHost, signal?: AbortSignal): ColumnSelection {
   const { surface } = host
   const { input } = surface
   let block: Block | null = null
@@ -107,9 +107,11 @@ export function createColumnSelection(host: ColumnHost): ColumnSelection {
     const up = (): void => {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
+      signal?.removeEventListener('abort', up)
     }
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
+    signal?.addEventListener('abort', up, { once: true })
   }
 
   function extendByArrow([lineStep, colStep]: readonly [number, number]): void {

@@ -1,17 +1,14 @@
-import { moveItem } from './lib/docSet'
-import { enableTabReorder } from './ui/tabReorder'
+import { TAB_GROUPS, orderByGroups } from './lib/toolGroups'
 import './style.css'
 import type { Command } from './lib/commands'
 import { attachChangelog } from './ui/changelog'
-import { openTextFile, readHandle, saveTextFile, type FileHandleLike, type FileKind, type OpenedFile } from './lib/fileAccess'
-import { extensionOf, looksBinary, sniffKind, type SniffedKind } from './lib/fileKind'
-import { makeRecentId } from './lib/recent'
-import { listRecent, saveRecent, type StoredRecent } from './lib/recentStore'
+import { createFeedbackDialog } from './ui/feedbackDialog'
 import { readStored, writeStored } from './lib/safeStorage'
 import { isThemePref, nextTheme, resolveDark, type ThemePref } from './lib/theme'
 import { getLang, localized, nextLang, setLang, t, type MessageKey } from './lib/i18n'
 import { el } from './ui/dom'
 import { attachFileDrop } from './ui/dragDrop'
+import { createFileActions } from './ui/fileActions'
 import { createShortcutHandler } from './ui/shortcutDispatcher'
 import { icon, iconButton, setIconButton, type IconName } from './ui/icons'
 import { createCurlTab } from './ui/curlTab'
@@ -27,7 +24,7 @@ import { STARTER_CSV, STARTER_CURL, STARTER_HTML, STARTER_JSON, STARTER_MARKDOWN
 import { closeMenu, showMenu } from './ui/menu'
 import { shortcutLabel, withShortcuts } from './lib/shortcuts'
 import { createShortcutsDialog, type ShortcutGroup } from './ui/shortcutsDialog'
-import { errorMessage, toast } from './ui/toast'
+import { toast } from './ui/toast'
 import type { TabController } from './ui/types'
 
 const THEME_KEY = 'mdreadar:theme'
@@ -44,51 +41,45 @@ const mergeTab = createMergeTab(STARTER_MERGE)
 const pdfTab = createPdfTab()
 const curlTab = createCurlTab()
 const youtubeTab = createYoutubeTab()
-let tabs: readonly TabController[] = [markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab, youtubeTab]
+// Tab order follows the groups (Documents, Data, Tools), so next/previous tab walks them in turn.
+let tabs: readonly TabController[] = orderByGroups([markdownTab, textTab, jsonTab, locatorTab, mergeTab, pdfTab, curlTab, youtubeTab])
 let active: TabController = tabs[0]
 
-/** Kind used by the open picker and drag-drop: includes convertible extras, unlike save. */
-const openKindOf = (tab: TabController): FileKind => ({
-  ...tab.kind,
-  extensions: [...tab.kind.extensions, ...(tab.extraExtensions ?? [])],
-})
-
-const tabById = (id: SniffedKind): TabController | undefined =>
-  tabs.find((tab) => tab.id === id)
-
-/** Route by extension; for unknown extensions, sniff the content (JSON vs markdown). */
-const tabFor = (file: OpenedFile): TabController | undefined =>
-  looksBinary(file.text) ? undefined :
-  tabs.find((tab) => openKindOf(tab).extensions.includes(extensionOf(file.name))) ??
-  tabById(sniffKind(file.text))
+const files = createFileActions({ tabs: () => tabs, active: () => active, activate })
 
 // ── chrome ────────────────────────────────────────────────────────────────
 const TAB_ICONS: Partial<Record<string, IconName>> = { markdown: 'fileText', json: 'braces', locator: 'crosshair', merge: 'gitCompare', text: 'notepad', pdf: 'filePdf', curl: 'send', youtube: 'play' }
-const tabButtons = new Map<TabController, HTMLButtonElement>()
-const tabList = el('div', { class: 'tabs', role: 'tablist' })
-for (const tab of tabs) {
-  const label = el('span', {})
-  const button = el('button', { class: 'tab', role: 'tab', type: 'button', draggable: 'true' }, icon(TAB_ICONS[tab.id] ?? 'fileText'), label)
-  const render = (): void => {
-    label.textContent = tab.label
-    const key = shortcutLabel(`tab.${tab.id}`)
-    button.title = key ? `${tab.label} (${key})` : tab.label
-  }
-  localized(render)
-  withShortcuts(render)
-  button.addEventListener('click', () => activate(tab))
-  tabButtons.set(tab, button)
-  tabList.append(button)
+const iconSlot = el('span', { class: 'tool-icon' })
+const toolName = el('span', {})
+const toolSwitch = el('button', { class: 'tool-switch', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, iconSlot, toolName, icon('chevronDown', 14))
+toolSwitch.lastElementChild?.classList.add('caret')
+
+/** The open tool's icon and name on the switch; called on every change of tool, language or key binding. */
+function renderToolSwitch(): void {
+  iconSlot.replaceChildren(icon(TAB_ICONS[active.id] ?? 'fileText'))
+  toolName.textContent = active.label
+  const key = shortcutLabel('view.tools')
+  toolSwitch.title = key ? `${t('tabs.aria')} (${key})` : t('tabs.aria')
 }
-// Drag a tab to reorder; Next/Previous tab follow the new order.
-enableTabReorder({
-  container: tabList,
-  itemSelector: '.tab',
-  onMove: (from, to) => {
-    tabs = moveItem(tabs, from, to)
-    tabList.append(...tabs.map((tab) => tabButtons.get(tab)).filter((b): b is HTMLButtonElement => !!b))
-  },
-})
+
+/** One dropdown for every tool, under Documents / Data / Tools headings. */
+function openToolMenu(): void {
+  if (closeMenu()) return
+  const items = TAB_GROUPS.flatMap((group) =>
+    tabs
+      .filter((tab) => group.members.includes(tab.id))
+      .map((tab, i) => ({
+        label: tab.label,
+        icon: TAB_ICONS[tab.id] ?? 'fileText',
+        hint: shortcutLabel(`tab.${tab.id}`),
+        current: tab === active,
+        section: i === 0 ? t(group.label) : undefined,
+        run: () => activate(tab),
+      })),
+  )
+  showMenu(items, toolSwitch, t('tabs.aria'))
+}
+toolSwitch.addEventListener('click', openToolMenu)
 
 const chipName = el('span', { class: 'chip-name' })
 const chipDot = el('span', { class: 'chip-dot' })
@@ -104,6 +95,7 @@ const langBtn = iconButton('languages', () => t('top.lang'), { variant: 'ghost l
 const focusBtn = iconButton('focus', () => t('top.focus'), { variant: 'ghost', shortcut: () => shortcutLabel('view.focus') })
 const commandBtn = iconButton('command', () => t('top.command'), { variant: 'ghost', shortcut: () => shortcutLabel('view.palette') })
 const shortcutsBtn = iconButton('keyboard', () => t('top.shortcuts'), { variant: 'ghost', shortcut: () => shortcutLabel('help.shortcuts') })
+const feedbackBtn = iconButton('bug', () => t('fb.top'), { variant: 'ghost' })
 const THEME_ICONS: Record<ThemePref, IconName> = { auto: 'monitor', light: 'sun', dark: 'moon' }
 
 const REPO_URL = 'https://github.com/mongoemon/QAReadar'
@@ -128,6 +120,18 @@ function githubLink(): HTMLAnchorElement {
   return link
 }
 
+const feedback = createFeedbackDialog({
+  version: __APP_VERSION__,
+  repoUrl: REPO_URL,
+  kofiUrl: 'https://ko-fi.com/mongoemon',
+  // Paste the Apps Script web app URL here after deploying apps-script/Feedback.gs (see its header).
+  // While empty, the form offers "Open as a GitHub issue" only.
+  endpoint: '',
+  qrSrc: './promptpay-qr.png',
+  platform: (window as unknown as { qaDesktop?: unknown }).qaDesktop ? 'Desktop' : 'Web',
+})
+feedbackBtn.addEventListener('click', feedback.open)
+
 const versionBadge = el('button', { class: 'version', type: 'button' }, `v${__APP_VERSION__}`)
 localized(() => {
   versionBadge.title = t('version.title', { v: __APP_VERSION__ })
@@ -144,9 +148,9 @@ const header = el(
     el('h1', { class: 'brand' }, 'QAReadar'),
     versionBadge,
   ),
-  tabList,
+  toolSwitch,
   chip,
-  el('div', { class: 'actions' }, samplesBtn, openBtn, recentBtn, saveAsBtn, saveBtn, el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), themeBtn, langBtn, focusBtn, shortcutsBtn, commandBtn, githubLink()),
+  el('div', { class: 'actions' }, samplesBtn, openBtn, recentBtn, saveAsBtn, saveBtn, el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), themeBtn, langBtn, focusBtn, shortcutsBtn, commandBtn, feedbackBtn, githubLink()),
 )
 const main = el('main', { class: 'stage' }, ...tabs.map((tab) => tab.element))
 const toastHost = el('div', { id: 'toast', class: 'toast', role: 'status' })
@@ -183,11 +187,12 @@ systemDark.addEventListener('change', applyTheme)
 // ── language ──────────────────────────────────────────────────────────────
 const cycleLang = (): void => setLang(nextLang(getLang()))
 localized(() => {
-  tabList.setAttribute('aria-label', t('tabs.aria'))
+  renderToolSwitch()
   chipDot.title = t('chip.unsaved')
   renderThemeBtn()
 })
 withShortcuts(renderThemeBtn)
+withShortcuts(renderToolSwitch)
 
 // ── focus mode ────────────────────────────────────────────────────────────
 function setFocusMode(on: boolean): void {
@@ -196,29 +201,6 @@ function setFocusMode(on: boolean): void {
 }
 const toggleFocusMode = (): void => setFocusMode(!document.body.classList.contains('zen'))
 
-// ── recent files ──────────────────────────────────────────────────────────
-let recents: StoredRecent[] = []
-
-async function refreshRecents(): Promise<void> {
-  recents = await listRecent()
-}
-
-async function remember(tab: TabController, name: string, handle: FileHandleLike | null): Promise<void> {
-  if (!handle) return
-  await saveRecent({ id: makeRecentId(tab.id, name), name, tab: tab.id, openedAt: Date.now() }, handle)
-  await refreshRecents()
-}
-
-async function openRecent(stored: StoredRecent): Promise<void> {
-  const tab = tabs.find((t) => t.id === stored.entry.tab)
-  if (!tab) return
-  const result = await readHandle(stored.handle, true)
-  if (result.status === 'denied') toast(t('msg.readDenied'), true)
-  else if (result.status === 'missing') toast(t('msg.recentMissing', { name: stored.entry.name }), true)
-  else load(tab, result.file)
-}
-
-// ── behaviour ─────────────────────────────────────────────────────────────
 function refreshChip(): void {
   chipName.textContent = active.snapshot().name
   chipDot.hidden = !active.isDirty()
@@ -226,46 +208,10 @@ function refreshChip(): void {
 
 function activate(tab: TabController): void {
   active = tab
-  for (const t of tabs) {
-    const selected = t === tab
-    t.element.hidden = !selected
-    tabButtons.get(t)?.setAttribute('aria-selected', String(selected))
-  }
+  for (const other of tabs) other.element.hidden = other !== tab
+  renderToolSwitch()
   refreshChip()
 }
-
-function load(tab: TabController, file: OpenedFile): void {
-  if (!tab.multiDoc && tab.isDirty() && !window.confirm(t('confirm.replaceTab'))) return
-  tab.open(file)
-  activate(tab)
-  void remember(tab, file.name, file.handle)
-}
-
-async function guarded(action: () => Promise<void>): Promise<void> {
-  try {
-    await action()
-  } catch (error) {
-    toast(errorMessage(error), true)
-  }
-}
-
-const openFile = (): Promise<void> =>
-  guarded(async () => {
-    const file = await openTextFile(tabs.map(openKindOf))
-    if (!file) return
-    const tab = tabFor(file)
-    if (tab) load(tab, file)
-    else toast(t('msg.unsupported', { name: file.name }), true)
-  })
-
-const save = (forceNew: boolean): Promise<void> =>
-  guarded(async () => {
-    const saved = active.save ? await active.save(forceNew) : await saveTextFile(active.snapshot(), active.kind, forceNew)
-    if (!saved) return
-    active.markSaved(saved.name, saved.handle)
-    toast(t('msg.saved', { name: saved.name }))
-    void remember(active, saved.name, saved.handle)
-  })
 
 // ── samples (nothing is preloaded: each tool's example opens on demand) ──
 interface Sample {
@@ -315,9 +261,9 @@ function openSamplesMenu(): void {
 function globalCommands(): Command[] {
   const step = (by: number) => (): void => activate(tabs[(tabs.indexOf(active) + by + tabs.length) % tabs.length])
   return [
-    { id: 'file.open', title: t('cmd.open'), run: () => void openFile() },
-    { id: 'file.save', title: t('cmd.save'), run: () => void save(false) },
-    { id: 'file.saveas', title: t('cmd.saveAs'), run: () => void save(true) },
+    { id: 'file.open', title: t('cmd.open'), run: () => void files.open() },
+    { id: 'file.save', title: t('cmd.save'), run: () => void files.save(false) },
+    { id: 'file.saveas', title: t('cmd.saveAs'), run: () => void files.save(true) },
     { id: 'file.recent', title: t('cmd.recentList'), run: () => palette.open(t('palette.recentQuery')) },
     { id: 'file.samples', title: t('cmd.samples'), run: openSamplesMenu },
     ...tabs.map((tab): Command => ({
@@ -325,6 +271,7 @@ function globalCommands(): Command[] {
       title: t('cmd.goTab', { tab: tab.label }),
       run: () => activate(tab),
     })),
+    { id: 'view.tools', title: t('cmd.toolMenu'), run: openToolMenu },
     { id: 'tab.next', title: t('cmd.nextTab'), run: step(1) },
     { id: 'tab.prev', title: t('cmd.prevTab'), run: step(-1) },
     { id: 'view.palette', title: t('cmd.palette'), run: () => palette.open() },
@@ -332,6 +279,7 @@ function globalCommands(): Command[] {
     { id: 'view.focus', title: t('cmd.focus'), run: toggleFocusMode },
     { id: 'view.lang', title: t('cmd.lang'), run: cycleLang },
     { id: 'help.shortcuts', title: t('cmd.shortcuts'), run: () => shortcuts.open() },
+    { id: 'help.feedback', title: t('fb.cmd'), run: feedback.open },
     { id: 'help.changelog', title: t('cmd.changelog', { v: __APP_VERSION__ }), run: changelog.open },
     ...SAMPLES.map((sample): Command => ({
       id: `sample.${sample.id}`,
@@ -347,10 +295,10 @@ const withHint = (command: Command): Command => ({ ...command, hint: shortcutLab
 const palette = createPalette((): Command[] =>
   [
     ...globalCommands().filter((c) => c.id !== 'view.palette'),
-    ...recents.map((stored): Command => ({
+    ...files.recents().map((stored): Command => ({
       id: `recent.${stored.entry.id}`,
       title: t('cmd.recent', { name: stored.entry.name }),
-      run: () => void guarded(() => openRecent(stored)),
+      run: () => void files.openRecent(stored),
     })),
     ...(active.commands?.() ?? []),
   ].map(withHint),
@@ -366,10 +314,10 @@ const shortcuts = createShortcutsDialog((): ShortcutGroup[] => [
 
 for (const tab of tabs) tab.onChange(() => tab === active && refreshChip())
 samplesBtn.addEventListener('click', openSamplesMenu)
-openBtn.addEventListener('click', openFile)
+openBtn.addEventListener('click', files.open)
 recentBtn.addEventListener('click', () => palette.open(t('palette.recentQuery')))
-saveBtn.addEventListener('click', () => save(false))
-saveAsBtn.addEventListener('click', () => save(true))
+saveBtn.addEventListener('click', () => files.save(false))
+saveAsBtn.addEventListener('click', () => files.save(true))
 themeBtn.addEventListener('click', cycleTheme)
 langBtn.addEventListener('click', cycleLang)
 focusBtn.addEventListener('click', () => setFocusMode(true))
@@ -391,14 +339,7 @@ window.addEventListener(
   true,
 )
 
-function openDropped(file: OpenedFile, target: EventTarget | null): void {
-  // A tab may claim drops onto its own surface (the merge tab: onto Manual or Automate).
-  if (active.acceptDrop?.(file, target)) return
-  const tab = tabFor(file)
-  if (tab) load(tab, file)
-  else toast(t('msg.unsupported', { name: file.name }), true)
-}
-attachFileDrop(window, { run: (action) => void guarded(action), open: openDropped })
+attachFileDrop(window, { run: (action) => void files.guarded(action), open: files.openDropped })
 
 window.addEventListener('beforeunload', (ev) => {
   if (tabs.some((tab) => tab.isDirty())) ev.preventDefault()
@@ -406,7 +347,7 @@ window.addEventListener('beforeunload', (ev) => {
 
 applyTheme()
 activate(active)
-void refreshRecents()
+void files.refreshRecents()
 
 // Offline support is best-effort: a failed registration must not affect the app.
 // Web only: the desktop app is already local, and on file:// a worker stops the page from loading.

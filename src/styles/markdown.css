@@ -42,3 +42,19 @@
   font-size: 0.85em;
   vertical-align: middle;
 }
+
+/* Images switched off: drawn as the same placeholder as one that failed to load. */
+.md-host img.img-skipped,
+.md-visual img.img-skipped {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px dashed var(--amber);
+  border-radius: 4px;
+  color: var(--amber);
+  font-size: 0.85em;
+  vertical-align: middle;
+}
+
+.md-image-base { width: 16em; max-width: 30vw; }
+.md-image-base[hidden] { display: none; }

@@ -68,6 +68,24 @@ async function setup() {
 }
 
 describe('Markdown tab documents', () => {
+  it('marks the written revision of the original document after switching tabs', async () => {
+    const { tab, type, clickDoc, names } = await setup()
+    tab.open(file('a.md', 'original'))
+    tab.open(file('b.md', 'other'))
+    clickDoc(0)
+    type('written')
+    const target = tab.captureSave!()
+    type('later edit')
+    clickDoc(1)
+    target.complete({ name: 'saved.md', handle: null })
+    expect(tab.snapshot().name).toBe('b.md')
+    expect(names()).toEqual(['● saved.md', 'b.md'])
+    clickDoc(0)
+    expect(tab.snapshot().text).toBe('later edit')
+    type('written')
+    expect(tab.isDirty()).toBe(false)
+  })
+
   it('starts with a clean blank document that the first opened file replaces', async () => {
     const { tab, names } = await setup()
     expect(names()).toEqual(['untitled.md'])

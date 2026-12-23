@@ -7,6 +7,10 @@ export interface MenuItem {
   /** Shortcut shown on the right, e.g. 'Alt+N'. */
   readonly hint?: string
   readonly disabled?: boolean
+  /** Marks the item that is in effect now (e.g. the open tool). */
+  readonly current?: boolean
+  /** Heading drawn above this item; set it on the first item of each section. */
+  readonly section?: string
   readonly run: () => void
 }
 
@@ -33,13 +37,21 @@ export function showMenu(items: readonly MenuItem[], at: MenuAt, label = ''): vo
       item.hint ? el('kbd', {}, item.hint) : '',
     )
     button.disabled = item.disabled ?? false
+    if (item.current) {
+      button.classList.add('current')
+      button.setAttribute('aria-current', 'true')
+    }
     button.addEventListener('click', () => {
       close(false)
       item.run()
     })
     return button
   })
-  const menu = el('div', { class: 'menu', role: 'menu' }, ...buttons)
+  const rows = buttons.flatMap((button, i) => {
+    const section = items[i].section
+    return section ? [el('div', { class: 'menu-section', role: 'presentation' }, section), button] : [button]
+  })
+  const menu = el('div', { class: 'menu', role: 'menu' }, ...rows)
   if (label) menu.setAttribute('aria-label', label)
   document.body.append(menu)
   anchor?.setAttribute('aria-expanded', 'true')

@@ -13,7 +13,8 @@ export function installDom() {
   vi.stubGlobal('document', document)
   vi.stubGlobal('HTMLElement', HTMLElement)
   vi.stubGlobal('Node', Node)
-  vi.stubGlobal('ResizeObserver', class { observe(): void {} })
+  vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} })
+  vi.stubGlobal('MutationObserver', class { observe(): void {}; disconnect(): void {} })
 
   // linkedom's textarea has no value / selection model.
   const proto = Object.getPrototypeOf(document.createElement('textarea')) as object

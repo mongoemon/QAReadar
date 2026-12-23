@@ -1,3 +1,4 @@
+import { captureTextSave } from './saveTarget'
 // YouTube tab: paste a link, read every subtitle line, and follow the video — the line being spoken
 // is highlighted, and clicking a line jumps there. The picture can be flipped for practising from a
 // mirrored view. Subtitles can be saved as .srt and an .srt/.vtt file can be opened onto the current
@@ -55,6 +56,7 @@ export function createYoutubeTab(): TabController {
   let tracks: readonly CaptionTrack[] = []
   let videoId = ''
   let name = DEFAULT_NAME
+  let documentVersion = 0
   let title = ''
   let fileName: string | null = null
   let handle: FileHandleLike | null = null
@@ -220,6 +222,7 @@ export function createYoutubeTab(): TabController {
       if (controller.signal.aborted) return
       tracks = info.tracks
       title = fileSafe(info.title) || id
+      documentVersion++
       name = `${title}.srt`
       handle = null
       const first = preferredTrack(tracks)
@@ -286,6 +289,7 @@ export function createYoutubeTab(): TabController {
 
   /** A subtitle file replaces the lines but keeps the video, so it can be played along with it. */
   function applyFile(file: OpenedFile): void {
+    documentVersion++
     loading?.abort()
     loading = null
     source = null
@@ -364,6 +368,13 @@ export function createYoutubeTab(): TabController {
     { id: 'youtube.copy', title: t('yt.cmd.copy'), run: () => void copy() },
   ]
 
+  const snapshot = () => ({ name, text: toSrt(cues), handle })
+  function markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
+    name = savedName
+    handle = savedHandle
+    notify()
+  }
+
   return {
     id: 'youtube',
     get label() {
@@ -373,12 +384,9 @@ export function createYoutubeTab(): TabController {
     element,
     commands,
     open: applyFile,
-    snapshot: () => ({ name, text: toSrt(cues), handle }),
-    markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
-      name = savedName
-      handle = savedHandle
-      notify()
-    },
+    snapshot,
+    markSaved,
+    captureSave: () => captureTextSave(snapshot(), () => documentVersion, markSaved),
     // Nothing here is edited: a loaded transcript is never "unsaved work".
     isDirty: () => false,
     onChange(listener: () => void): void {

@@ -56,7 +56,7 @@ describe('document tab strip', () => {
     const { options, tab, labels } = await setup()
     dom.fire(tab(0), 'keydown', { key: 'F10', shiftKey: true })
     expect(options.switchTo).toHaveBeenCalledWith('a')
-    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs', 'Copy File Name'])
+    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs', 'Copy File Name', 'Add to new group'])
   })
 
   it('copies the file name of the tab from its menu', async () => {
@@ -102,5 +102,56 @@ describe('document tab strip', () => {
     const { strip } = await setup()
     const items = [...strip.element.querySelectorAll('.doc-item')]
     expect(items.map((i) => i.getAttribute('draggable'))).toEqual(['true', 'true'])
+  })
+
+  describe('groups', () => {
+    const run = (label: string): void => {
+      const item = menu.items.find((i) => i.label === label) as unknown as { run: () => void }
+      item.run()
+    }
+    const chips = (strip: { element: HTMLElement }) => [...strip.element.querySelectorAll('.doc-group-chip')]
+
+    function stubPopover(): void {
+      Object.assign(dom.window.HTMLElement.prototype, {
+        getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 20, width: 40, height: 20 }),
+        focus() {},
+        select() {},
+      })
+    }
+
+    it('groups a tab from its menu and draws a chip before it', async () => {
+      stubPopover()
+      const { strip, tab } = await setup()
+      dom.fire(tab(0), 'keydown', { key: 'ContextMenu' })
+      run('Add to new group')
+      expect(chips(strip)).toHaveLength(1)
+      expect(strip.element.querySelectorAll('.doc-item.in-group')).toHaveLength(1)
+      expect(strip.element.firstElementChild?.classList.contains('doc-group-chip')).toBe(true)
+    })
+
+    it('collapsing a group hides its inactive tabs', async () => {
+      stubPopover()
+      const { strip, tab } = await setup()
+      dom.fire(tab(0), 'keydown', { key: 'ContextMenu' })
+      run('Add to new group')
+      // Close the name popover, then collapse; the active tab is "b", so "a" disappears.
+      document.querySelector('.group-name')?.dispatchEvent(Object.assign(new dom.window.Event('keydown', { bubbles: true }), { key: 'Enter' }))
+      chips(strip)[0].dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+      expect(docNames(strip.element)).toEqual(['b.md'])
+      chips(strip)[0].dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+      expect(docNames(strip.element)).toEqual(['a.md', 'b.md'])
+    })
+
+    it('moves a tab next to its group when it joins one', async () => {
+      stubPopover()
+      const { options, tab } = await setup()
+      dom.fire(tab(0), 'keydown', { key: 'ContextMenu' })
+      run('Add to new group')
+      dom.fire(tab(1), 'keydown', { key: 'ContextMenu' })
+      const label = menu.items.map((i) => i.label).find((l) => l.startsWith('Add to group:'))
+      expect(label).toBeDefined()
+      run(label as string)
+      expect(options.move).toHaveBeenCalledWith('b', 1)
+    })
   })
 })

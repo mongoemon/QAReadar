@@ -1,3 +1,4 @@
+import { captureTextSave } from './saveTarget'
 import type { Command } from '../lib/commands'
 import type { FileHandleLike, FileKind, OpenedFile } from '../lib/fileAccess'
 import { FRAMEWORKS, frameworkById, locatorsFor, type FormattedLocator } from '../lib/locatorFormats'
@@ -109,6 +110,7 @@ export function createLocatorTab(): TabController {
   const element = el('section', { class: 'pane json-pane' }, left, right)
 
   let name = DEFAULT_NAME
+  let documentVersion = 0
   let handle: FileHandleLike | null = null
   let savedText = ''
   let renderTimer: number | undefined
@@ -225,6 +227,14 @@ export function createLocatorTab(): TabController {
     { id: 'locator.parent', title: t('loc.cmd.parent'), run: selectParent },
   ]
 
+  const snapshot = () => ({ name, text: input.value, handle })
+  function markSaved(savedName: string, savedHandle: FileHandleLike | null, writtenText = input.value): void {
+    name = savedName
+    handle = savedHandle
+    savedText = writtenText
+    notify()
+  }
+
   return {
     id: 'locator',
     get label() {
@@ -234,6 +244,7 @@ export function createLocatorTab(): TabController {
     element,
     commands,
     open(file: OpenedFile): void {
+      documentVersion++
       name = file.name
       handle = file.handle
       input.value = file.text
@@ -241,13 +252,9 @@ export function createLocatorTab(): TabController {
       renderPreview()
       notify()
     },
-    snapshot: () => ({ name, text: input.value, handle }),
-    markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
-      name = savedName
-      handle = savedHandle
-      savedText = input.value
-      notify()
-    },
+    snapshot,
+    markSaved,
+    captureSave: () => captureTextSave(snapshot(), () => documentVersion, markSaved),
     isDirty: () => input.value !== savedText,
     onChange(listener: () => void): void {
       listeners.push(listener)

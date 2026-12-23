@@ -36,15 +36,15 @@ function checkbox(label: string): { box: HTMLInputElement; node: HTMLElement } {
   return { box, node: el('label', { class: 'find-opt' }, box, label) }
 }
 
-export function createFindBar(host: FindHost): FindBar {
+export function createFindBar(host: FindHost, signal?: AbortSignal): FindBar {
   const findInput = el('input', { class: 'find-input', type: 'search' })
   const replaceInput = el('input', { class: 'find-input', type: 'text' })
   const status = el('span', { class: 'find-status', role: 'status' })
-  const prev = iconButton('chevronUp', () => t('find.prev'), { variant: 'small ghost', shortcut: formatCombo('Shift+Enter', PLATFORM) })
-  const next = iconButton('chevronDown', () => t('find.next'), { variant: 'small ghost', shortcut: formatCombo('Enter', PLATFORM) })
-  const replaceOne = iconButton('replace', () => t('find.replaceOneTip'), { variant: 'small', text: () => t('find.replaceOne') })
-  const replaceEvery = iconButton('replaceAll', () => t('find.replaceAllTip'), { variant: 'small', text: () => t('find.replaceAll') })
-  const closeBtn = iconButton('close', () => t('find.close'), { variant: 'small ghost', shortcut: 'Esc' })
+  const prev = iconButton('chevronUp', () => t('find.prev'), { signal, variant: 'small ghost', shortcut: formatCombo('Shift+Enter', PLATFORM) })
+  const next = iconButton('chevronDown', () => t('find.next'), { signal, variant: 'small ghost', shortcut: formatCombo('Enter', PLATFORM) })
+  const replaceOne = iconButton('replace', () => t('find.replaceOneTip'), { signal, variant: 'small', text: () => t('find.replaceOne') })
+  const replaceEvery = iconButton('replaceAll', () => t('find.replaceAllTip'), { signal, variant: 'small', text: () => t('find.replaceAll') })
+  const closeBtn = iconButton('close', () => t('find.close'), { signal, variant: 'small ghost', shortcut: 'Esc' })
   const caseOpt = checkbox('Aa')
   const wordOpt = checkbox('W')
   const extOpt = checkbox('\\n')
@@ -62,7 +62,7 @@ export function createFindBar(host: FindHost): FindBar {
     extOpt.box.title = t('find.extended', { escapes: EXTENDED_ESCAPES })
     dotOpt.box.title = t('find.dotAll')
     for (const opt of [caseOpt, wordOpt, extOpt, regexOpt, dotOpt]) opt.node.title = opt.box.title
-  })
+  }, signal)
 
   const replaceRow = el('div', { class: 'find-row' }, replaceInput, replaceOne, replaceEvery)
   const element = el(

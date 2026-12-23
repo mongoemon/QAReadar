@@ -25,6 +25,8 @@ afterEach(() => {
 })
 
 async function setup() {
+  const { setLang } = await import('../lib/i18n')
+  setLang('en')
   const { createCurlTab } = await import('./curlTab')
   const tab = createCurlTab()
   const all = <T = HTMLInputElement>(selector: string): T[] => [...tab.element.querySelectorAll(selector)] as unknown as T[]
@@ -53,6 +55,22 @@ async function setup() {
 }
 
 describe('cURL tab', () => {
+  it('keeps later edits dirty and ignores a save completion for a replaced document', async () => {
+    const { tab, paste } = await setup()
+    const original = { name: 'request.curl', text: 'curl https://a.test', handle: null }
+    tab.open(original)
+    const target = tab.captureSave!()
+    paste('curl https://b.test')
+    target.complete({ name: 'saved.curl', handle: null })
+    expect(tab.snapshot()).toMatchObject({ name: 'saved.curl', text: 'curl https://b.test' })
+    expect(tab.isDirty()).toBe(true)
+
+    const pending = tab.captureSave!()
+    tab.open(pending.snapshot)
+    pending.complete({ name: 'stale.curl', handle: null })
+    expect(tab.snapshot().name).toBe('saved.curl')
+  })
+
   it('splits a pasted command into fields', async () => {
     const t = await setup()
     t.paste(`curl 'https://a.test/items?page=2' -H 'X-A: 1' -d 'user=me'`)

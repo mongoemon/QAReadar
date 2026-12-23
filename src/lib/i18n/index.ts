@@ -61,10 +61,16 @@ export function setLang(lang: Lang): void {
 export const nextLang = (lang: Lang): Lang => LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]
 
 /** Run `update` now and again after every language change. For long-lived UI only. */
-export function localized(update: () => void): () => void {
+export function localized(update: () => void, signal?: AbortSignal): () => void {
+  if (signal?.aborted) return () => {}
   update()
   listeners.add(update)
-  return () => listeners.delete(update)
+  const unsubscribe = (): void => {
+    listeners.delete(update)
+    signal?.removeEventListener('abort', unsubscribe)
+  }
+  signal?.addEventListener('abort', unsubscribe, { once: true })
+  return unsubscribe
 }
 
 if (typeof document !== 'undefined') document.documentElement.lang = current

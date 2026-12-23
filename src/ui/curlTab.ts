@@ -1,3 +1,4 @@
+import { captureTextSave } from './saveTarget'
 // cURL tab: paste a command, edit its parts, send it, read the response. The command text and the
 // fields stay in step both ways; the text is what Open / Save work with.
 import type { Command } from '../lib/commands'
@@ -40,6 +41,7 @@ export function createCurlTab(): TabController {
   let limits: readonly WebLimit[] = []
   let parseError: unknown = null
   let name = DEFAULT_NAME
+  let documentVersion = 0
   let handle: FileHandleLike | null = null
   let savedText = ''
   let parseTimer: number | undefined
@@ -149,6 +151,14 @@ export function createCurlTab(): TabController {
     { id: 'curl.copy', title: t('curl.cmd.copy'), run: () => void response.copy() },
   ]
 
+  const snapshot = () => ({ name, text: source.value, handle })
+  function markSaved(savedName: string, savedHandle: FileHandleLike | null, writtenText = source.value): void {
+    name = savedName
+    handle = savedHandle
+    savedText = writtenText
+    notify()
+  }
+
   return {
     id: 'curl',
     get label() {
@@ -158,6 +168,7 @@ export function createCurlTab(): TabController {
     element,
     commands,
     open(file: OpenedFile): void {
+      documentVersion++
       stop()
       setRunning(null)
       name = file.name
@@ -168,13 +179,9 @@ export function createCurlTab(): TabController {
       response.show({ kind: 'idle' })
       notify()
     },
-    snapshot: () => ({ name, text: source.value, handle }),
-    markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
-      name = savedName
-      handle = savedHandle
-      savedText = source.value
-      notify()
-    },
+    snapshot,
+    markSaved,
+    captureSave: () => captureTextSave(snapshot(), () => documentVersion, markSaved),
     isDirty: () => source.value !== savedText,
     onChange(listener: () => void): void {
       listeners.push(listener)

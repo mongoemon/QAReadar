@@ -11,6 +11,8 @@ const CSV =
   'id,name,amount,note\n101,Nok,1200.50,"VIP, ลูกค้าประจำ"\n102,Ton,980,\n103,Mali,15,"say ""hi"""\n104,Short\n'
 
 async function setup(text = CSV) {
+  const { setLang } = await import('../lib/i18n')
+  setLang('en')
   const { createCsvView } = await import('./csvTable')
   const doc = { text, revealed: 0 }
   const view = createCsvView({

@@ -44,7 +44,7 @@ interface Metrics {
   readonly padT: number
 }
 
-export function createEditorSurface(host: OverlayHost): EditorSurface {
+export function createEditorSurface(host: OverlayHost, signal?: AbortSignal): EditorSurface {
   const input = el('textarea', { class: 'te-input', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' })
   const gutterInner = el('div', { class: 'te-gutter-inner' })
   const gutter = el('div', { class: 'te-gutter', 'aria-hidden': 'true' }, gutterInner)
@@ -176,7 +176,9 @@ export function createEditorSurface(host: OverlayHost): EditorSurface {
     renderGutter()
     renderOverlay()
   })
-  new ResizeObserver(() => renderOverlay()).observe(surface)
+  const observer = new ResizeObserver(() => renderOverlay())
+  observer.observe(surface)
+  signal?.addEventListener('abort', () => observer.disconnect(), { once: true })
 
   return {
     element,

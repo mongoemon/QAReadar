@@ -30,6 +30,15 @@ export function createTextTab(starter?: Starter): TabController {
     commands: splits.commands,
     open: (file) => splits.active().open(file),
     snapshot: () => splits.active().snapshot(),
+    captureSave() {
+      const pane = splits.active()
+      const id = pane.activeId()
+      const snapshot = pane.snapshot()
+      return {
+        snapshot,
+        complete: (saved) => splits.paneFor(id)?.completeSave(id, snapshot.text, saved),
+      }
+    },
     markSaved: (name, handle) => splits.active().markSaved(name, handle),
     isDirty: splits.isDirty,
     onChange(listener: () => void): void {

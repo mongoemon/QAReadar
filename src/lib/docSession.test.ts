@@ -78,8 +78,8 @@ describe('toSession', () => {
     const session = toSession([live('a'), live('b', { handle, savedText: '' })], 'b', (id) => stamps[id])
     expect(session).toEqual({
       docs: [
-        { name: 'a.md', text: 'a', savedText: 'a', handle: null, stamp: null },
-        { name: 'b.md', text: 'b', savedText: '', handle, stamp: 99 },
+        { id: 'a', name: 'a.md', text: 'a', savedText: 'a', handle: null, stamp: null },
+        { id: 'b', name: 'b.md', text: 'b', savedText: '', handle, stamp: 99 },
       ],
       activeIndex: 1,
     })

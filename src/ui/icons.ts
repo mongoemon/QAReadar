@@ -56,6 +56,8 @@ const ICONS = {
   widthNarrow: [p('M2 12h6'), p('M22 12h-6'), p('m5 9 3 3-3 3'), p('m19 9-3 3 3 3'), p('M12 4v16')],
   widthNormal: [p('M3 12h18'), p('m7 8-4 4 4 4'), p('m17 8 4 4-4 4')],
   widthWide: [p('M3 12h18'), p('m7 8-4 4 4 4'), p('m17 8 4 4-4 4'), p('M3 4v16'), p('M21 4v16')],
+  image: [rect(3, 3, 18, 18, 2), circle(9, 9, 2), p('m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21')],
+  imageOff: [rect(3, 3, 18, 18, 2), circle(9, 9, 2), p('m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'), p('m2 2 20 20')],
   copy: [rect(8, 8, 14, 14, 2), p('M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2')],
   chevronUp: [p('m18 15-6-6-6 6')],
   chevronDown: [p('m6 9 6 6 6-6')],
@@ -117,6 +119,13 @@ const ICONS = {
   zoomOut: [circle(11, 11, 8), p('m21 21-4.3-4.3'), p('M8 11h6')],
   download: [p('M12 15V3'), p('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'), p('m7 10 5 5 5-5')],
   send: [p('M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z'), p('m21.854 2.147-10.94 10.939')],
+  bug: [
+    p('m8 2 1.88 1.88'), p('M14.12 3.88 16 2'), p('M9 7.13v-1a3.003 3.003 0 1 1 6 0v1'),
+    p('M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6'), p('M12 20v-9'),
+    p('M6.53 9C4.6 8.8 3 7.1 3 5'), p('M6 13H2'), p('M3 21c0-2.1 1.7-3.9 3.8-4'),
+    p('M20.97 5c0 2.1-1.6 3.8-3.5 4'), p('M22 13h-4'), p('M17.2 17c2.1.1 3.8 1.9 3.8 4'),
+  ],
+  heart: [p('M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z')],
   filePlus: [p('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'), p('M14 2v4a2 2 0 0 0 2 2h4'), p('M9 15h6'), p('M12 12v6')],
 } as const satisfies Record<string, readonly Shape[]>
 
@@ -152,6 +161,7 @@ export function icon(name: IconName, size = 16): SVGSVGElement {
 export type Text = string | (() => string)
 
 export interface IconButtonOptions {
+  readonly signal?: AbortSignal
   /** Extra classes after `btn` (e.g. 'ghost', 'small primary'). */
   readonly variant?: string
   /** Visible text next to the icon. Omit for an icon-only button. */
@@ -174,10 +184,10 @@ export function iconButton(name: IconName, label: Text, options: IconButtonOptio
   const button = el('button', { class: classes, type: 'button', ...attrs })
   const render = (): void =>
     setIconButton(button, name, resolve(label) ?? '', resolve(text), typeof shortcut === 'function' ? shortcut() : shortcut)
-  if (typeof label === 'function' || typeof text === 'function') localized(render)
+  if (typeof label === 'function' || typeof text === 'function') localized(render, options.signal)
   else render()
   // Rebinding a shortcut updates the tooltip too (render() above already ran once).
-  if (typeof shortcut === 'function') withShortcuts(render)
+  if (typeof shortcut === 'function') withShortcuts(render, options.signal)
   return button
 }
 

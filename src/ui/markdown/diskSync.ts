@@ -172,6 +172,7 @@ export function createDiskSync(host: DiskHost): DiskSync {
   async function restamp(id: string, handle: FileHandleLike | null): Promise<void> {
     if (!handle) return
     const result = await statHandle(handle)
+    if (!host.getSet().docs.some((doc) => doc.id === id && doc.handle === handle)) return
     if (typeof result === 'number') stamps.set(id, result)
     host.persist()
   }

@@ -108,11 +108,31 @@ describe('Markdown tab session', () => {
     expect(tab.snapshot().text).toBe('two')
   })
 
-  it('replaces the legacy drafts with the stored session', async () => {
+  it('keeps unmatched legacy drafts alongside the stored session', async () => {
     stored.set('mdreadar:md-drafts', JSON.stringify([{ name: 'old.md', text: 'draft' }]))
     fake.session = { docs: [linked('a.md', 'one')], activeIndex: 0 }
     const { names } = await setup()
-    expect(names()).toEqual(['a.md'])
+    expect(names()).toEqual(['a.md', '● old.md'])
+  })
+
+  it('recovers a newer legacy draft and retains the file handle', async () => {
+    stored.set('mdreadar:md-drafts', JSON.stringify([{ name: 'a.md', text: 'draft' }]))
+    fake.session = { docs: [linked('a.md', 'one')], activeIndex: 0 }
+    const { tab, names } = await setup()
+    expect(names()).toEqual(['● a.md'])
+    expect(tab.snapshot()).toEqual({ name: 'a.md', text: 'draft', handle })
+  })
+
+  it.each([ [11, 'new draft'], [9, 'stored'] ])('selects the latest revision when the draft revision is %i', async (revision, expected) => {
+    const first = { ...linked('a.md', 'other file'), id: 'first' }
+    const second = { ...linked('a.md', 'stored'), id: 'second' }
+    fake.session = { docs: [first, second], activeIndex: 1, revision: 10 }
+    stored.set('mdreadar:md-drafts', JSON.stringify({
+      docs: [{ ...second, handle: null, text: 'new draft' }], activeIndex: 0, revision,
+    }))
+    const { tab, names } = await setup()
+    expect(names()).toEqual(['a.md', revision === 11 ? '● a.md' : 'a.md'])
+    expect(tab.snapshot().text).toBe(expected)
   })
 
   it('falls back to the drafts when there is no session', async () => {
@@ -130,7 +150,9 @@ describe('Markdown tab session', () => {
   it('remembers opened files, with their disk timestamp', async () => {
     const { tab } = await setup()
     tab.open({ name: 'a.md', text: 'one', handle, lastModified: 42 })
-    expect(fake.saved.at(-1)).toEqual({ docs: [linked('a.md', 'one', 42)], activeIndex: 0 })
+    expect(fake.saved.at(-1)).toEqual({
+      docs: [{ ...linked('a.md', 'one', 42), id: expect.any(String) }], activeIndex: 0, revision: expect.any(Number),
+    })
   })
 
   it('flushes unsaved text when the page goes away', async () => {
@@ -138,7 +160,11 @@ describe('Markdown tab session', () => {
     tab.open({ name: 'a.md', text: 'one', handle: null })
     fake.type('edited')
     dom.fire(dom.window as unknown as EventTarget, 'pagehide')
-    expect(stored.get('mdreadar:md-drafts')).toBe(JSON.stringify([{ name: 'a.md', text: 'edited' }]))
+    const backup = JSON.parse(stored.get('mdreadar:md-drafts')!)
+    expect(backup.docs).toEqual([{
+      id: expect.any(String), name: 'a.md', text: 'edited', savedText: 'one', handle: null, stamp: null,
+    }])
+    expect(fake.saved.at(-1)).toMatchObject({ revision: backup.revision, docs: backup.docs })
   })
 })
 

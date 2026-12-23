@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from './i18n'
 import {
   MAX_FILE_BYTES,
   downloadText,
@@ -13,6 +14,8 @@ import {
 } from './fileAccess'
 
 const MD: FileKind = { description: 'Markdown', mime: 'text/markdown', extensions: ['md', 'markdown'] }
+
+beforeEach(() => setLang('en'))
 
 const fileOf = (text: string, name = 'a.md', lastModified = 1000) => new File([text], name, { lastModified })
 

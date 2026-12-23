@@ -49,6 +49,8 @@ afterEach(() => {
 })
 
 async function setup() {
+  const { setLang } = await import('../lib/i18n')
+  setLang('en')
   const { createYoutubeTab } = await import('./youtubeTab')
   const tab = createYoutubeTab()
   const one = <T = HTMLElement>(selector: string): T => tab.element.querySelector(selector) as unknown as T

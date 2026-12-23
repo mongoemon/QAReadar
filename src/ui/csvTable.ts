@@ -59,7 +59,7 @@ function expectedColumns(rows: readonly CsvRow[], header: boolean): number {
   return best
 }
 
-export function createCsvView(host: CsvViewHost): CsvView {
+export function createCsvView(host: CsvViewHost, signal?: AbortSignal): CsvView {
   let choice: Delimiter | 'auto' = 'auto'
   let header = readStored(HEADER_KEY) !== 'off'
   let sort: { col: number; dir: SortDir } | null = null
@@ -290,7 +290,7 @@ export function createCsvView(host: CsvViewHost): CsvView {
     delimSelect.setAttribute('aria-label', t('csv.delimTip'))
     grid.setAttribute('aria-label', t('csv.aria'))
     if (!element.hidden) render()
-  })
+  }, signal)
 
   return {
     element,

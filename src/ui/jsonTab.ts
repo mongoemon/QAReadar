@@ -1,3 +1,4 @@
+import { captureTextSave } from './saveTarget'
 import type { Command } from '../lib/commands'
 import {
   CONVERTIBLE_EXTENSIONS,
@@ -131,6 +132,7 @@ export function createJsonTab(): TabController {
   const element = el('section', { class: 'pane json-pane' }, left, right)
 
   let name = DEFAULT_NAME
+  let documentVersion = 0
   let handle: FileHandleLike | null = null
   let savedText = ''
   let current: unknown = undefined
@@ -369,6 +371,14 @@ export function createJsonTab(): TabController {
     })),
   ]
 
+  const snapshot = () => ({ name, text: input.value, handle })
+  function markSaved(savedName: string, savedHandle: FileHandleLike | null, writtenText = input.value): void {
+    name = savedName
+    handle = savedHandle
+    savedText = writtenText
+    notify()
+  }
+
   return {
     id: 'json',
     get label() {
@@ -381,6 +391,7 @@ export function createJsonTab(): TabController {
     open(file: OpenedFile): void {
       const source = formatFromFileName(file.name)
       if (source === null) {
+        documentVersion++
         name = file.name
         handle = file.handle
         input.value = file.text
@@ -391,6 +402,7 @@ export function createJsonTab(): TabController {
       }
       // Converted files are new JSON documents: never keep the original handle,
       // or Save would overwrite the CSV/YAML with JSON.
+      documentVersion++
       name = `${file.name.replace(/\.[^.]+$/, '')}.json`
       handle = null
       savedText = ''
@@ -401,13 +413,9 @@ export function createJsonTab(): TabController {
       }
       notify()
     },
-    snapshot: () => ({ name, text: input.value, handle }),
-    markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
-      name = savedName
-      handle = savedHandle
-      savedText = input.value
-      notify()
-    },
+    snapshot,
+    markSaved,
+    captureSave: () => captureTextSave(snapshot(), () => documentVersion, markSaved),
     isDirty: () => input.value !== savedText,
     onChange(listener: () => void): void {
       listeners.push(listener)

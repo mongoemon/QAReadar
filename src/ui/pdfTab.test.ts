@@ -364,8 +364,21 @@ describe('PDF tab files', () => {
     await press('Rotate page clockwise')
     const saved = await tab.save!(false)
     expect(saved).toEqual({ name: 'a.pdf', handle: null })
+    expect(tab.isDirty()).toBe(false)
     tab.markSaved('b.pdf', null)
     expect(tab.isDirty()).toBe(false)
     expect(tab.snapshot().name).toBe('b.pdf')
+  })
+
+  it('keeps edits made after the PDF save began dirty', async () => {
+    const { tab, press, run } = await opened()
+    await press('Rotate page clockwise')
+    const pending = tab.save!(false)
+    const laterEdit = press('Rotate page clockwise')
+    await pending
+    await laterEdit
+    expect(tab.isDirty()).toBe(true)
+    await run('pdf.undo')
+    expect(tab.isDirty()).toBe(false)
   })
 })

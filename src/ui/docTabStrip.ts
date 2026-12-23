@@ -1,6 +1,27 @@
-import { isDocDirty, otherDocs, type Doc, type DocSet } from '../lib/docSet'
+import { isDocDirty, moveItem, otherDocs, type Doc, type DocSet } from '../lib/docSet'
 import { t } from '../lib/i18n'
 import { shortcutLabel } from '../lib/shortcuts'
+import {
+  addToGroup,
+  createGroup,
+  GROUP_COLORS,
+  groupById,
+  groupOf,
+  indexAfterGroup,
+  indexBefore,
+  membersOf,
+  noGroups,
+  prune,
+  regroupMoved,
+  removeFromGroup,
+  toggleCollapsed,
+  ungroup,
+  updateGroup,
+  visibleIds,
+  type GroupColor,
+  type TabGroup,
+  type TabGroups,
+} from '../lib/tabGroups'
 import { copyText } from './clipboard'
 import { el } from './dom'
 import { icon } from './icons'
@@ -10,6 +31,7 @@ import { toast } from './toast'
 
 /** What the strip needs from the tab that owns the documents. */
 export interface DocTabStripOptions {
+  readonly signal?: AbortSignal
   /** Command ids whose shortcuts appear in the tooltips and menu hints. */
   readonly commands: { readonly newDoc: string; readonly duplicate: string; readonly close: string }
   getSet(): DocSet
@@ -45,6 +67,10 @@ function withKey(label: string, id: string): string {
 export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
   const { commands } = options
   const element = el('div', { class: 'doc-tabs', role: 'tablist' })
+  let groups: TabGroups = noGroups
+  let groupSeq = 0
+  const orderIds = (): string[] => options.getSet().docs.map((d) => d.id)
+  const groupLabel = (g: TabGroup): string => g.name || t(`grp.color.${g.color}`)
 
   const newItem = (): MenuItem => ({
     label: t('md.newDoc'),
@@ -68,11 +94,164 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
         { label: t('md.closeTip'), icon: 'close', hint: shortcutLabel(commands.close), run: () => options.close(id) },
         { label: t('md.closeOthers'), disabled: otherDocs(options.getSet(), id).length === 0, run: () => options.closeOthers(id) },
         { label: t('md.copyFileName'), run: () => void copyFileName(id) },
+        ...groupItems(id),
         ...(options.extraItems?.(id) ?? []),
       ],
       at,
       t('md.docMenuAria'),
     )
+  }
+
+  /** Put `id` into `groupId`, moving the tab next to the rest of that group. */
+  function joinGroup(id: string, groupId: string): void {
+    groups = addToGroup(groups, id, groupId)
+    options.move(id, indexAfterGroup(groups, orderIds(), id, groupId))
+    render()
+  }
+
+  function leaveGroup(id: string): void {
+    const own = groups.members[id]
+    // Step out on the far side of the group so what is left of it stays in one piece.
+    const target = own === undefined ? -1 : indexAfterGroup(groups, orderIds(), id, own)
+    groups = removeFromGroup(groups, id)
+    if (target !== -1) options.move(id, target)
+    render()
+  }
+
+  function startGroup(id: string): void {
+    const groupId = `g${++groupSeq}`
+    groups = createGroup(groups, id, groupId)
+    render()
+    const chip = element.querySelector<HTMLElement>(`[data-group="${groupId}"]`)
+    if (chip) editGroup(groupId, chip)
+  }
+
+  function groupItems(id: string): MenuItem[] {
+    const own = groupOf(groups, id)
+    const others = groups.groups.filter((g) => g.id !== own?.id)
+    return [
+      own
+        ? { label: t('grp.remove'), run: () => leaveGroup(id) }
+        : { label: t('grp.new'), run: () => startGroup(id) },
+      ...(own ? [{ label: t('grp.new'), run: () => startGroup(id) }] : []),
+      ...others.map((g) => ({ label: t('grp.addTo', { name: groupLabel(g) }), run: () => joinGroup(id, g.id) })),
+    ]
+  }
+
+  function closeGroup(groupId: string): void {
+    const ids = membersOf(groups, orderIds(), groupId)
+    if (ids.length > 1 && !window.confirm(t('grp.confirmClose', { n: ids.length }))) return
+    for (const id of ids) options.close(id)
+    render()
+  }
+
+  function showGroupMenu(groupId: string, at: MenuAt, anchor: HTMLElement): void {
+    const group = groupById(groups, groupId)
+    if (!group) return
+    showMenu(
+      [
+        { label: t('grp.rename'), run: () => editGroup(groupId, anchor) },
+        {
+          label: group.collapsed ? t('grp.expand') : t('grp.collapse'),
+          run: () => {
+            groups = toggleCollapsed(groups, groupId)
+            render()
+          },
+        },
+        {
+          label: t('grp.ungroup'),
+          run: () => {
+            groups = ungroup(groups, groupId)
+            render()
+          },
+        },
+        { label: t('grp.close'), icon: 'close', run: () => closeGroup(groupId) },
+      ],
+      at,
+      t('grp.menuAria'),
+    )
+  }
+
+  /** A small popover under the chip: type a name, pick a colour. */
+  function editGroup(groupId: string, anchor: HTMLElement): void {
+    const group = groupById(groups, groupId)
+    if (!group) return
+    const input = el('input', { class: 'group-name', type: 'text', maxlength: '40', 'aria-label': t('grp.name'), placeholder: t('grp.name') })
+    input.value = group.name
+    const swatches = GROUP_COLORS.map((color) => {
+      const swatch = el('button', {
+        class: `group-swatch gc-${color}${color === group.color ? ' on' : ''}`,
+        type: 'button',
+        'aria-label': t(`grp.color.${color}`),
+        title: t(`grp.color.${color}`),
+      })
+      swatch.addEventListener('click', () => {
+        groups = updateGroup(groups, groupId, { color: color as GroupColor })
+        for (const other of swatches) other.classList.toggle('on', other === swatch)
+        render()
+      })
+      return swatch
+    })
+    const panel = el('div', { class: 'group-editor', role: 'dialog', 'aria-label': t('grp.editAria') }, input, el('div', { class: 'group-swatches' }, ...swatches))
+    const box = anchor.getBoundingClientRect()
+    panel.style.left = `${Math.max(4, box.left)}px`
+    panel.style.top = `${box.bottom + 4}px`
+    document.body.append(panel)
+
+    const close = (): void => {
+      document.removeEventListener('pointerdown', onOutside, true)
+      options.signal?.removeEventListener('abort', close)
+      panel.remove()
+    }
+    const commit = (): void => {
+      close()
+      if (groupById(groups, groupId)) {
+        groups = updateGroup(groups, groupId, { name: input.value.trim() })
+        render()
+      }
+    }
+    function onOutside(ev: Event): void {
+      if (!panel.contains(ev.target as Node | null)) commit()
+    }
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === 'Escape') {
+        ev.preventDefault()
+        commit()
+      }
+    })
+    document.addEventListener('pointerdown', onOutside, true)
+    options.signal?.addEventListener('abort', close, { once: true })
+    input.focus()
+    input.select()
+  }
+
+  function renderChip(group: TabGroup): HTMLElement {
+    const chip = el(
+      'button',
+      {
+        class: `doc-group-chip gc-${group.color}${group.name ? '' : ' unnamed'}`,
+        type: 'button',
+        'data-group': group.id,
+        'aria-expanded': String(!group.collapsed),
+        title: t('grp.chipTip', { name: groupLabel(group) }),
+      },
+      group.name,
+    )
+    chip.addEventListener('click', () => {
+      groups = toggleCollapsed(groups, group.id)
+      render()
+    })
+    chip.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault()
+      ev.stopPropagation()
+      showGroupMenu(group.id, { x: ev.clientX, y: ev.clientY }, chip)
+    })
+    chip.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ContextMenu' && !(ev.shiftKey && ev.key === 'F10')) return
+      ev.preventDefault()
+      showGroupMenu(group.id, chip, chip)
+    })
+    return chip
   }
 
   function openMenuFor(id: string, at: MenuAt): void {
@@ -104,7 +283,9 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     )
     close.addEventListener('click', () => options.close(doc.id))
 
-    const item = el('span', { class: selected ? 'doc-item active' : 'doc-item', draggable: 'true' }, tab, close)
+    const group = groupOf(groups, doc.id)
+    const classes = ['doc-item', selected ? 'active' : '', group ? `in-group gc-${group.color}` : ''].filter(Boolean)
+    const item = el('span', { class: classes.join(' '), draggable: 'true' }, tab, close)
     item.addEventListener('contextmenu', (ev) => {
       ev.preventDefault()
       ev.stopPropagation()
@@ -131,9 +312,16 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
   enableTabReorder({
     container: element,
     itemSelector: '.doc-item',
+    // Indexes count the tabs on screen; a collapsed group hides some of the documents.
     onMove: (from, to) => {
-      const doc = options.getSet().docs[from]
-      if (doc) options.move(doc.id, to)
+      const order = orderIds()
+      const shown = visibleIds(groups, order, options.getSet().activeId)
+      const moved = shown[from]
+      if (moved === undefined) return
+      const after = moveItem(shown, from, to)
+      options.move(moved, indexBefore(order, moved, after[after.indexOf(moved) + 1] ?? null))
+      groups = regroupMoved(groups, orderIds(), moved)
+      render()
     },
   })
 
@@ -146,7 +334,19 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     addBtn.addEventListener('click', () => options.newDocument())
     const { docs, activeId } = options.getSet()
     element.setAttribute('aria-label', t('md.docsAria'))
-    element.replaceChildren(...docs.map((doc) => renderItem(doc, doc.id === activeId)), addBtn)
+    groups = prune(groups, docs.map((d) => d.id))
+    const shown = new Set(visibleIds(groups, docs.map((d) => d.id), activeId))
+    const drawn = new Set<string>()
+    const nodes: HTMLElement[] = []
+    for (const doc of docs) {
+      const group = groupOf(groups, doc.id)
+      if (group && !drawn.has(group.id)) {
+        drawn.add(group.id)
+        nodes.push(renderChip(group))
+      }
+      if (shown.has(doc.id)) nodes.push(renderItem(doc, doc.id === activeId))
+    }
+    element.replaceChildren(...nodes, addBtn)
     // Keep the active tab visible when the strip overflows.
     element.querySelector('.doc-item.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }

@@ -5,6 +5,7 @@ import type { FileHandleLike } from './fileAccess'
  * so a document whose file was moved or deleted still reopens with its content intact.
  */
 export interface SessionDoc {
+  readonly id?: string
   readonly name: string
   readonly text: string
   readonly savedText: string
@@ -14,6 +15,7 @@ export interface SessionDoc {
 }
 
 export interface Session {
+  readonly revision?: number
   readonly docs: readonly SessionDoc[]
   readonly activeIndex: number
 }
@@ -30,14 +32,15 @@ const isHandle = (value: unknown): value is FileHandleLike =>
 /** Validate whatever came out of storage; anything malformed is dropped, never thrown. */
 export function parseSession(raw: unknown): Session | null {
   if (raw === null || typeof raw !== 'object') return null
-  const { docs, activeIndex } = raw as Record<string, unknown>
+  const { docs, activeIndex, revision } = raw as Record<string, unknown>
   if (!Array.isArray(docs)) return null
   const valid = docs.flatMap((item: unknown): SessionDoc[] => {
     if (item === null || typeof item !== 'object') return []
-    const { name, text, savedText, handle, stamp } = item as Record<string, unknown>
+    const { id, name, text, savedText, handle, stamp } = item as Record<string, unknown>
     if (typeof name !== 'string' || typeof text !== 'string') return []
     return [
       {
+        ...(typeof id === 'string' && id !== '' ? { id } : {}),
         name,
         text,
         savedText: typeof savedText === 'string' ? savedText : '',
@@ -48,7 +51,11 @@ export function parseSession(raw: unknown): Session | null {
   })
   if (valid.length === 0) return null
   const index = typeof activeIndex === 'number' && Number.isInteger(activeIndex) ? activeIndex : 0
-  return { docs: valid, activeIndex: Math.min(Math.max(index, 0), valid.length - 1) }
+  return {
+    ...(typeof revision === 'number' && Number.isSafeInteger(revision) && revision > 0 ? { revision } : {}),
+    docs: valid,
+    activeIndex: Math.min(Math.max(index, 0), valid.length - 1),
+  }
 }
 
 /** A document as the tab holds it in memory (structurally a docSet `Doc`). */
@@ -69,6 +76,7 @@ export function toSession(
   if (docs.length === 0) return null
   return {
     docs: docs.map((d) => ({
+      id: d.id,
       name: d.name,
       text: d.text,
       savedText: d.savedText,

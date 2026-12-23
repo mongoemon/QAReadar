@@ -7,6 +7,11 @@ import type {
   OpenedFile,
 } from '../lib/fileAccess'
 
+export interface SaveTarget {
+  readonly snapshot: DocSnapshot
+  complete(saved: SavedFile): void
+}
+
 /** Contract every top-level tab implements so main.ts can drive open/save generically. */
 export interface TabController {
   readonly id: string
@@ -23,8 +28,9 @@ export interface TabController {
   open(file: OpenedFile): void
   /** Take a file dropped onto `target` inside this tab (e.g. onto one side of a diff); false = not handled. */
   acceptDrop?(file: OpenedFile, target: EventTarget | null): boolean
-  /** Tabs with binary documents (PDF) save themselves; null = cancelled. */
+  /** Binary tabs write and update their own saved baseline; null = cancelled. */
   save?(forceNew: boolean): Promise<SavedFile | null>
+  captureSave?(): SaveTarget
   snapshot(): DocSnapshot
   markSaved(name: string, handle: FileHandleLike | null): void
   isDirty(): boolean

@@ -65,6 +65,7 @@ export function createPdfTab(): TabController {
   let history: History<PdfModel> = startHistory(EMPTY_MODEL)
   let savedModel: PdfModel = EMPTY_MODEL
   let name = DEFAULT_NAME
+  let documentVersion = 0
   let handle: FileHandleLike | null = null
   const listeners: Array<() => void> = []
 
@@ -282,6 +283,7 @@ export function createPdfTab(): TabController {
   // ── actions ──
   async function loadDocument(file: OpenedFile, bytes: Uint8Array): Promise<void> {
     const doc = await loadPdf(bytes)
+    documentVersion++
     layer.finishEditing()
     view.reset()
     for (const old of docs) releasePdf(old)
@@ -395,8 +397,17 @@ export function createPdfTab(): TabController {
     async save(forceNew: boolean): Promise<SavedFile | null> {
       if (!hasDoc()) return null
       layer.finishEditing()
-      const bytes = await buildEdited(exportInput())
-      return saveBinaryFile(name, bytes, PDF_KIND, handle, forceNew)
+      const version = documentVersion
+      const target = { name, handle, input: exportInput() }
+      const bytes = await buildEdited(target.input)
+      const saved = await saveBinaryFile(target.name, bytes, PDF_KIND, target.handle, forceNew)
+      if (saved && version === documentVersion) {
+        name = saved.name
+        handle = saved.handle
+        savedModel = target.input.model
+        notify()
+      }
+      return saved
     },
     snapshot: (): DocSnapshot => ({ name, text: '', handle }),
     markSaved(savedName: string, savedHandle: FileHandleLike | null): void {

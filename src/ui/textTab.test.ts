@@ -42,6 +42,37 @@ async function setup() {
 }
 
 describe('Text tab documents', () => {
+  it('completes a save after its document moves to another split', async () => {
+    const { tab, el, run, names } = await setup()
+    tab.open(file('a.txt', 'one'))
+    tab.open(file('b.txt', 'two'))
+    const target = tab.captureSave!()
+    run('text.split')
+    const editor = el.querySelectorAll<HTMLTextAreaElement>('.te-input')[1]
+    editor.value = 'later edit'
+    dom.fire(editor, 'input')
+    target.complete({ name: 'saved.txt', handle: null })
+    expect(names()).toEqual(['a.txt', '● saved.txt'])
+    expect(tab.snapshot().text).toBe('later edit')
+    expect(tab.isDirty()).toBe(true)
+  })
+
+  it('stops localizing a removed split and disconnects its resize observer', async () => {
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect = disconnect })
+    const { el, run } = await setup()
+    run('text.splitNew')
+    const [remaining, removed] = el.querySelectorAll('.te-hint')
+    const before = removed.textContent
+    run('text.close')
+    expect(el.contains(removed)).toBe(false)
+    expect(disconnect).toHaveBeenCalledOnce()
+    const { setLang } = await import('../lib/i18n')
+    setLang('th')
+    expect(remaining.textContent).not.toBe(before)
+    expect(removed.textContent).toBe(before)
+  })
+
   it('starts with a clean blank document that the first opened file replaces', async () => {
     const { tab, names } = await setup()
     expect(names()).toEqual(['untitled.txt'])

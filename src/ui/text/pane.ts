@@ -21,7 +21,7 @@ import {
   type Doc,
   type DocSet,
 } from '../../lib/docSet'
-import type { DocSnapshot, FileHandleLike, OpenedFile } from '../../lib/fileAccess'
+import type { DocSnapshot, FileHandleLike, OpenedFile, SavedFile } from '../../lib/fileAccess'
 import { extensionOf } from '../../lib/fileKind'
 import { localized, t } from '../../lib/i18n'
 import { readStored, writeStored } from '../../lib/safeStorage'
@@ -95,7 +95,10 @@ export interface TextPane {
   readonly element: HTMLElement
   commands(): Command[]
   activeId(): string
+  dispose(): void
   docCount(): number
+  containsDoc(id: string): boolean
+  completeSave(id: string, text: string, saved: SavedFile): void
   open(file: OpenedFile): void
   /** Remove a document without asking (it is moving to another split). */
   takeDoc(id: string): DocEntry | null
@@ -107,6 +110,8 @@ export interface TextPane {
 }
 
 export function createTextPane(host: PaneHost): TextPane {
+  const lifecycle = new AbortController()
+  const { signal } = lifecycle
   const notify = (): void => host.changed()
 
   /** Docs not worth keeping a tab for while clean (blank new doc, untouched sample). */
@@ -123,9 +128,9 @@ export function createTextPane(host: PaneHost): TextPane {
 
   // ── chrome ──
   const tableBtn = el('button', { class: 'btn with-icon small ghost te-view', type: 'button' })
-  const findBtn = iconButton('search', () => t('te.find'), { variant: 'small ghost', shortcut: () => shortcutLabel('text.find') })
-  const replaceBtn = iconButton('replace', () => t('te.replace'), { variant: 'small ghost', shortcut: () => shortcutLabel('text.replace') })
-  const gotoBtn = iconButton('hash', () => t('te.goto'), { variant: 'small ghost', shortcut: () => shortcutLabel('text.goto') })
+  const findBtn = iconButton('search', () => t('te.find'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.find') })
+  const replaceBtn = iconButton('replace', () => t('te.replace'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.replace') })
+  const gotoBtn = iconButton('hash', () => t('te.goto'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.goto') })
   const wrapBtn = el('button', { class: 'btn icon-only small ghost', type: 'button' })
   const toolsSelect = el('select', { class: 'te-tools' })
   const hint = el('span', { class: 'hint te-hint' })
@@ -133,7 +138,7 @@ export function createTextPane(host: PaneHost): TextPane {
   const spacer = el('span', { class: 'merge-spacer' })
   const bar = el('div', { class: 'pane-bar te-bar' }, tableBtn, textControls, spacer, hint)
 
-  const surface = createEditorSurface({ isWrap: () => wrap, getBlock: () => column.get(), getHit: () => hit })
+  const surface = createEditorSurface({ isWrap: () => wrap, getBlock: () => column.get(), getHit: () => hit }, signal)
   const { input } = surface
 
   const posEl = el('span', {})
@@ -166,7 +171,7 @@ export function createTextPane(host: PaneHost): TextPane {
       surface.renderOverlay()
       refreshStatus()
     },
-  })
+  }, signal)
 
   const findBar = createFindBar({
     getText: () => input.value,
@@ -184,7 +189,7 @@ export function createTextPane(host: PaneHost): TextPane {
       refreshStatus()
     },
     findInView: () => false,
-  })
+  }, signal)
 
   const csv = createCsvView({
     getText: () => input.value,
@@ -203,12 +208,13 @@ export function createTextPane(host: PaneHost): TextPane {
       surface.scrollToOffset(start)
       refreshStatus()
     },
-  })
+  }, signal)
   csv.element.hidden = true
   csv.controls.hidden = true
   bar.insertBefore(csv.controls, spacer)
 
   const docStrip = createDocTabStrip({
+    signal,
     commands: { newDoc: 'text.new', duplicate: 'text.duplicateDoc', close: 'text.close' },
     getSet: () => set,
     newDocument,
@@ -311,9 +317,11 @@ export function createTextPane(host: PaneHost): TextPane {
     hit = null
     afterChange()
   })
-  document.addEventListener('selectionchange', () => {
+  const selectionChanged = (): void => {
     if (document.activeElement === input) refreshStatus()
-  })
+  }
+  document.addEventListener('selectionchange', selectionChanged)
+  signal.addEventListener('abort', () => document.removeEventListener('selectionchange', selectionChanged), { once: true })
 
   const openFind = (withReplace: boolean): void => {
     const seed = column.selectedText() ?? input.value.slice(input.selectionStart, input.selectionEnd)
@@ -541,7 +549,7 @@ export function createTextPane(host: PaneHost): TextPane {
     renderToolOptions(toolsSelect)
     renderDocTabs()
     refreshStatus()
-  })
+  }, signal)
 
   const commands = (): Command[] => [
     { id: 'text.find', title: t('te.cmd.find'), run: findCommand },
@@ -568,6 +576,14 @@ export function createTextPane(host: PaneHost): TextPane {
     commands,
     activeId: () => set.activeId,
     docCount: () => set.docs.length,
+    dispose: () => lifecycle.abort(),
+    containsDoc: (id) => set.docs.some((doc) => doc.id === id),
+    completeSave(id, text, saved) {
+      set = markDocSaved(set, id, saved.name, saved.handle, text)
+      ephemeral.delete(id)
+      renderDocTabs()
+      notify()
+    },
     takeDoc,
     adopt,
     focus(): void {
@@ -609,7 +625,7 @@ export function createTextPane(host: PaneHost): TextPane {
   }
 
   loadActive()
-  withShortcuts(renderDocTabs)
-  withShortcuts(renderHint)
+  withShortcuts(renderDocTabs, signal)
+  withShortcuts(renderHint, signal)
   return api
 }

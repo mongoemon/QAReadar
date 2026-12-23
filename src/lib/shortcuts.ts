@@ -145,6 +145,7 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   'tab.pdf': 'Alt+6',
   'tab.curl': 'Alt+7',
   'tab.youtube': 'Alt+8',
+  'view.tools': 'Alt+0',
   'tab.next': 'Alt+PageDown',
   'tab.prev': 'Alt+PageUp',
   // Markdown
@@ -298,8 +299,14 @@ export const keyHint = (id: string): string => shortcutLabel(id) ?? '—'
 /** The Alt / Option key as this platform names it (for "Alt+drag" style hints). */
 export const ALT_LABEL = PLATFORM === 'mac' ? '⌥' : 'Alt'
 
-export function withShortcuts(update: () => void): () => void {
+export function withShortcuts(update: () => void, signal?: AbortSignal): () => void {
+  if (signal?.aborted) return () => {}
   update()
   listeners.add(update)
-  return () => listeners.delete(update)
+  const unsubscribe = (): void => {
+    listeners.delete(update)
+    signal?.removeEventListener('abort', unsubscribe)
+  }
+  signal?.addEventListener('abort', unsubscribe, { once: true })
+  return unsubscribe
 }

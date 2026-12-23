@@ -32,6 +32,24 @@
 .version.holding { background-size: 100% 100%; transition: background-size var(--hold-ms, 3s) linear; color: var(--ink); border-color: var(--accent); }
 .version:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* ── feedback / support dialog (reuses the changelog box) ── */
+.feedback { width: min(480px, calc(100vw - 32px)); }
+.fb-form { display: grid; gap: 8px; padding-top: 12px; }
+.fb-form label { color: var(--ink-soft); font-size: 12px; }
+.fb-field { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+.fb-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fb-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.fb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.fb-actions { display: flex; gap: 8px; margin-left: auto; }
+.fb-status, .fb-note { color: var(--ink-soft); font-size: 11px; }
+.fb-support { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.fb-support h3 { margin: 0 0 8px; font-size: 14px; }
+.fb-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.fb-link { text-decoration: none; }
+.fb-qr-box { margin-top: 12px; text-align: center; }
+.fb-qr { display: block; margin: 0 auto 8px; width: min(240px, 100%); height: auto; border-radius: 8px; background: #fff; }
+.fb-qr-box .fb-note { margin: 0; }
+
 /* ── changelog dialog ── */
 .changelog { width: min(620px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(0 0 0 / 0.35); }
 .changelog[open] { display: flex; flex-direction: column; }
@@ -81,23 +99,31 @@
   background: var(--accent);
   transform: rotate(45deg);
 }
-.tabs { display: flex; gap: 4px; }
-.tab {
-  padding: 6px 12px;
+.tool-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 2px solid var(--accent);
   background: none;
-  color: var(--ink-soft);
+  color: var(--ink);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: background-color 0.15s;
 }
-.tab:hover { color: var(--ink); }
-.tab[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.tool-switch:hover, .tool-switch[aria-expanded='true'] { background: var(--line); }
+.tool-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool-switch .icon:first-child { color: var(--accent); }
+.tool-switch .caret { opacity: 0.6; }
 .chip {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* Zero basis: the file name takes whatever room is left (and ellipsizes) instead of pushing the actions onto a second row. */
+  flex: 1 1 0;
+  justify-content: flex-end;
   min-width: 0;
   margin-left: auto;
   color: var(--ink-soft);

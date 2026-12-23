@@ -26,7 +26,7 @@ import {
 } from '../lib/docSet'
 import { buildHtmlDocument } from '../lib/exportHtml'
 import { downloadText } from '../lib/fileAccess'
-import type { FileHandleLike, FileKind, OpenedFile } from '../lib/fileAccess'
+import type { FileHandleLike, FileKind, OpenedFile, SavedFile } from '../lib/fileAccess'
 import { offsetToPos } from '../lib/findReplace'
 import { extractHeadings } from '../lib/outline'
 import {
@@ -49,6 +49,8 @@ import { el } from './dom'
 import { createFindBar } from './findBar'
 import { createViewFinder } from './viewFind'
 import { watchBrokenImages } from './markdown/brokenImages'
+import { createImageLoader } from './markdown/imageLoader'
+import type { ImagePrefs } from '../lib/imagePrefs'
 import { createDiskSync } from './markdown/diskSync'
 import { createMarkdownSession } from './markdown/session'
 import { createVisualPane, type VisualPane } from './markdown/visualPane'
@@ -59,6 +61,8 @@ import type { TabController } from './types'
 const FONT_KEY = 'mdreadar:read-font'
 const WIDTH_KEY = 'mdreadar:read-width'
 const SPLIT_KEY = 'mdreadar:md-split'
+const IMG_LOAD_KEY = 'mdreadar:img-load'
+const IMG_BASE_KEY = 'mdreadar:img-base'
 const SPLIT_KEY_STEP = 2
 const SIDE_EFFECT_DELAY_MS = 400
 const VISUAL_SYNC_DELAY_MS = 250
@@ -70,13 +74,12 @@ const KIND: FileKind = {
   extensions: ['md', 'markdown', 'txt'],
 }
 
-let docSeq = 0
 const makeDoc = (
   name: string,
   text: string,
   handle: FileHandleLike | null,
   savedText: string = text,
-): Doc => ({ id: `doc${++docSeq}`, name, text, savedText, handle })
+): Doc => ({ id: [...crypto.getRandomValues(new Uint32Array(4))].join('-'), name, text, savedText, handle })
 
 function printHtml(html: string): void {
   const frame = el('iframe', { 'aria-hidden': 'true', tabindex: '-1' })
@@ -163,6 +166,7 @@ export function createMarkdownTab(): TabController {
   const storedWidth = readStored(WIDTH_KEY)
   let width: WidthPref = isWidthPref(storedWidth) ? storedWidth : 'normal'
   let split = clampSplit(readStored(SPLIT_KEY))
+  let imagePrefs: ImagePrefs = { load: readStored(IMG_LOAD_KEY) !== '0', base: readStored(IMG_BASE_KEY) ?? '' }
 
   // ── chrome ──
   const outlineBtn = iconButton('outline', () => t('md.outline'), { variant: 'ghost', attrs: { 'aria-pressed': 'false' } })
@@ -171,6 +175,8 @@ export function createMarkdownTab(): TabController {
   const smallerBtn = iconButton('textSmaller', () => t('md.smaller'), { variant: 'ghost' })
   const largerBtn = iconButton('textLarger', () => t('md.larger'), { variant: 'ghost' })
   const widthBtn = iconButton('widthNormal', '', { variant: 'ghost' })
+  const imagesBtn = iconButton('image', '', { variant: 'ghost', attrs: { 'aria-pressed': 'true' } })
+  const imageBase = el('input', { class: 'md-image-base', type: 'text', spellcheck: 'false', autocomplete: 'off' })
   const WIDTH_ICONS: Record<WidthPref, IconName> = { narrow: 'widthNarrow', normal: 'widthNormal', wide: 'widthWide' }
   const hint = el('span', { class: 'hint' })
   const bar = el(
@@ -181,6 +187,7 @@ export function createMarkdownTab(): TabController {
     el('span', { class: 'btn-group' }, outlineBtn, findBtn),
     cleanBtn,
     el('span', { class: 'btn-group' }, smallerBtn, largerBtn, widthBtn),
+    el('span', { class: 'btn-group' }, imagesBtn, imageBase),
     hint,
   )
   const docStrip = createDocTabStrip({
@@ -244,6 +251,8 @@ export function createMarkdownTab(): TabController {
     findInView: (query, options, backwards) => viewFinder.find(query, options, backwards),
     onClose: () => viewFinder.clear(),
   })
+
+  const imageLoader = createImageLoader([host], imagePrefs)
 
   const element = el('section', { class: 'pane md-pane' }, bar, docStrip.element, findBar.element, body, status)
 
@@ -315,6 +324,16 @@ export function createMarkdownTab(): TabController {
   function sourceText(): string {
     visualSync?.flush()
     return editor.getMarkdown()
+  }
+
+  function completeSave(id: string, text: string, saved: SavedFile): void {
+    if (!set.docs.some((doc) => doc.id === id)) return
+    set = markDocSaved(set, id, saved.name, saved.handle, text)
+    disk.saved(id)
+    renderDocTabs()
+    session.persist()
+    void disk.restamp(id, saved.handle)
+    notify()
   }
 
   function handleChange(): void {
@@ -545,11 +564,32 @@ export function createMarkdownTab(): TabController {
   smallerBtn.addEventListener('click', () => adjustFont(-1))
   largerBtn.addEventListener('click', () => adjustFont(1))
   widthBtn.addEventListener('click', cycleColumnWidth)
+  imagesBtn.addEventListener('click', () => setImagePrefs({ ...imagePrefs, load: !imagePrefs.load }))
+  imageBase.addEventListener('change', () => setImagePrefs({ ...imagePrefs, base: imageBase.value.trim() }))
   // The debounced save may not have run yet: flush the latest text before the page goes away.
   window.addEventListener('pagehide', () => {
     window.clearTimeout(sideTimer)
+    sourceText()
     session.persist()
   })
+
+  function setImagePrefs(next: ImagePrefs): void {
+    imagePrefs = next
+    writeStored(IMG_LOAD_KEY, next.load ? '1' : '0')
+    writeStored(IMG_BASE_KEY, next.base === '' ? null : next.base)
+    imageLoader.update(next)
+    renderImageControls()
+  }
+
+  function renderImageControls(): void {
+    imagesBtn.setAttribute('aria-pressed', String(imagePrefs.load))
+    setIconButton(imagesBtn, imagePrefs.load ? 'image' : 'imageOff', t(imagePrefs.load ? 'md.imagesOn' : 'md.imagesOff'))
+    imageBase.hidden = !imagePrefs.load
+    imageBase.value = imagePrefs.base
+    imageBase.placeholder = t('md.imageBasePh')
+    imageBase.title = t('md.imageBase')
+    imageBase.setAttribute('aria-label', t('md.imageBase'))
+  }
 
   function renderWidthBtn(): void {
     setIconButton(widthBtn, WIDTH_ICONS[width], t('md.width', { w: t(`width.${width}`) }))
@@ -581,6 +621,7 @@ export function createMarkdownTab(): TabController {
     splitReset.setAttribute('aria-label', t('md.splitResetAria'))
     splitter?.setAttribute('aria-label', t('md.splitAria'))
     renderWidthBtn()
+    renderImageControls()
     renderCleanBtn()
     renderDocTabs()
     refreshStatus()
@@ -605,6 +646,7 @@ export function createMarkdownTab(): TabController {
     { id: 'md.bigger', title: t('md.cmd.bigger'), run: () => adjustFont(1) },
     { id: 'md.smaller', title: t('md.cmd.smaller'), run: () => adjustFont(-1) },
     { id: 'md.width', title: t('md.cmd.width'), run: cycleColumnWidth },
+    { id: 'md.images', title: t('md.cmd.images'), run: () => setImagePrefs({ ...imagePrefs, load: !imagePrefs.load }) },
     { id: 'md.split-reset', title: t('md.cmd.split'), run: resetSplit },
   ]
 
@@ -643,15 +685,19 @@ export function createMarkdownTab(): TabController {
       const current = activeDoc(set)
       return { name: current.name, text: sourceText(), handle: current.handle }
     },
+    captureSave() {
+      const text = sourceText()
+      const { id, name, handle } = activeDoc(set)
+      return {
+        snapshot: { name, text, handle },
+        complete: (saved) => completeSave(id, text, saved),
+      }
+    },
     markSaved(savedName: string, savedHandle: FileHandleLike | null): void {
       const id = activeDoc(set).id
       const text = sourceText()
-      set = markDocSaved(updateText(set, id, text), id, savedName, savedHandle, text)
-      disk.saved(id)
-      renderDocTabs()
-      session.persist()
-      void disk.restamp(id, savedHandle)
-      notify()
+      set = updateText(set, id, text)
+      completeSave(id, text, { name: savedName, handle: savedHandle })
     },
     isDirty: () => set.docs.some(isDocDirty),
     onChange(listener: () => void): void {
