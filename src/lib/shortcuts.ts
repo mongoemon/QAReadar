@@ -128,6 +128,7 @@ export type DefaultSpec = string | { readonly mac: string; readonly other: strin
 export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   // general
   'file.open': 'Mod+O',
+  'file.openFolder': 'Mod+Shift+O',
   'file.save': 'Mod+S',
   'file.saveas': 'Mod+Shift+S',
   'file.recent': 'Alt+R',
@@ -155,6 +156,7 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   'md.nextDoc': 'Alt+]',
   'md.prevDoc': 'Alt+[',
   'md.find': 'Mod+F',
+  'md.findAll': 'Mod+Shift+F',
   'md.replace': { mac: 'Mod+Alt+F', other: 'Mod+H' },
   'md.clean': 'Alt+E',
   'md.outline': 'Alt+O',
@@ -170,6 +172,7 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, DefaultSpec>> = {
   'text.nextDoc': 'Alt+]',
   'text.prevDoc': 'Alt+[',
   'text.find': 'Mod+F',
+  'text.findAll': 'Mod+Shift+F',
   'text.replace': { mac: 'Mod+Alt+F', other: 'Mod+H' },
   'text.goto': 'Mod+G',
   'text.duplicate': 'Mod+D',

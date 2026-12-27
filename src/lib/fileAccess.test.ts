@@ -4,6 +4,7 @@ import {
   MAX_FILE_BYTES,
   downloadText,
   hasReadPermission,
+  openFolderFiles,
   openTextFile,
   readFile,
   readHandle,
@@ -214,6 +215,58 @@ describe('openTextFile with the File System Access API', () => {
       },
     })
     await expect(openTextFile([MD])).rejects.toThrow('blocked')
+  })
+})
+
+describe('openFolderFiles with the directory picker', () => {
+  const entry = (name: string, text: string, kind: 'file' | 'directory' = 'file') => ({
+    kind,
+    name,
+    getFile: async () => fileOf(text, name),
+  })
+  const dirOf = (name: string, entries: ReturnType<typeof entry>[]) => ({
+    name,
+    values: async function* () {
+      yield* entries
+    },
+  })
+
+  it('opens only matching files directly inside the folder, sorted by name', async () => {
+    const dir = dirOf('notes', [
+      entry('b.md', 'B'),
+      entry('a.md', 'A'),
+      entry('pic.png', 'x'),
+      entry('sub', '', 'directory'),
+      entry('README', 'no extension'),
+    ])
+    vi.stubGlobal('window', { showDirectoryPicker: async () => dir })
+    const result = await openFolderFiles([MD])
+    expect(result?.name).toBe('notes')
+    expect(result?.files.map((f) => f.name)).toEqual(['a.md', 'b.md'])
+    expect(result?.skipped).toBe(0)
+  })
+
+  it('counts unreadable files as skipped', async () => {
+    const big = { ...entry('big.md', ''), getFile: async () => ({ name: 'big.md', size: MAX_FILE_BYTES + 1 }) as File }
+    vi.stubGlobal('window', { showDirectoryPicker: async () => dirOf('d', [entry('ok.md', 'ok'), big]) })
+    const result = await openFolderFiles([MD])
+    expect(result?.files.map((f) => f.name)).toEqual(['ok.md'])
+    expect(result?.skipped).toBe(1)
+  })
+
+  it('returns null when cancelled and propagates other errors', async () => {
+    vi.stubGlobal('window', {
+      showDirectoryPicker: async () => {
+        throw new DOMException('cancelled', 'AbortError')
+      },
+    })
+    expect(await openFolderFiles([MD])).toBeNull()
+    vi.stubGlobal('window', {
+      showDirectoryPicker: async () => {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+    await expect(openFolderFiles([MD])).rejects.toThrow('blocked')
   })
 })
 

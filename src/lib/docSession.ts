@@ -133,12 +133,13 @@ function run(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBReques
   return openDb().then(
     (db) =>
       new Promise((resolve, reject) => {
-        let request: IDBRequest
+        let request: IDBRequest | undefined
         try {
           const tx = db.transaction(STORE, mode)
           tx.oncomplete = () => {
             db.close()
-            resolve(request.result)
+            // No request exists when act() threw (e.g. DataCloneError): the promise is already rejected.
+            resolve(request?.result)
           }
           tx.onerror = tx.onabort = () => {
             db.close()

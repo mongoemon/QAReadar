@@ -1,4 +1,4 @@
-import { openTextFile, readHandle, saveTextFile, type FileHandleLike, type FileKind, type OpenedFile } from '../lib/fileAccess'
+import { openFolderFiles, openTextFile, readHandle, saveTextFile, type FileHandleLike, type FileKind, type OpenedFile } from '../lib/fileAccess'
 import { extensionOf, looksBinary, sniffKind } from '../lib/fileKind'
 import { t } from '../lib/i18n'
 import { makeRecentId } from '../lib/recent'
@@ -53,6 +53,16 @@ export function createFileActions(host: FileActionsHost) {
     toast(t('msg.unsupported', { name: file.name }), true)
   }
 
+  /** Folder opening loads many files at once, so only tabs that hold several documents qualify. */
+  function routeToMultiDoc(file: OpenedFile): boolean {
+    if (looksBinary(file.text)) return false
+    const extension = extensionOf(file.name)
+    const tab = host.tabs().find((candidate) => openKindOf(candidate).extensions.includes(extension))
+    if (!tab?.multiDoc) return false
+    load(tab, file)
+    return true
+  }
+
   async function guarded(action: () => Promise<void>): Promise<void> {
     try {
       await action()
@@ -68,6 +78,18 @@ export function createFileActions(host: FileActionsHost) {
     open: () => guarded(async () => {
       const file = await openTextFile(host.tabs().map(openKindOf))
       if (file) route(file)
+    }),
+    openFolder: () => guarded(async () => {
+      const multiDocKinds = host.tabs().filter((tab) => tab.multiDoc).map(openKindOf)
+      const folder = await openFolderFiles(multiDocKinds)
+      if (!folder) return
+      const opened = folder.files.filter(routeToMultiDoc).length
+      const skipped = folder.skipped + folder.files.length - opened
+      if (opened === 0) {
+        toast(t('msg.folderEmpty', { folder: folder.name }), true)
+        return
+      }
+      toast(t(skipped > 0 ? 'msg.folderOpenedSkipped' : 'msg.folderOpened', { count: opened, folder: folder.name, skipped }))
     }),
     openDropped(file: OpenedFile, target: EventTarget | null): void {
       if (!host.active().acceptDrop?.(file, target)) route(file)

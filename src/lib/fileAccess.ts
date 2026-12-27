@@ -172,6 +172,88 @@ export async function openTextFile(kinds: readonly FileKind[]): Promise<OpenedFi
   }
 }
 
+export interface OpenedFolder {
+  readonly name: string
+  readonly files: readonly OpenedFile[]
+  /** Files with a matching extension that could not be read (too large, unreadable). */
+  readonly skipped: number
+}
+
+/** Upper bound on files read from one folder, so a huge directory cannot freeze the page. */
+export const MAX_FOLDER_FILES = 100
+
+interface DirectoryHandleLike {
+  readonly name: string
+  values(): AsyncIterable<{ readonly kind: 'file' | 'directory'; readonly name: string }>
+}
+
+interface FolderEntry {
+  readonly name: string
+  readonly file: () => Promise<File>
+  readonly handle: FileHandleLike | null
+}
+
+const hasExtension = (name: string, extensions: ReadonlySet<string>): boolean =>
+  name.includes('.') && extensions.has(name.slice(name.lastIndexOf('.') + 1).toLowerCase())
+
+async function readEntries(entries: readonly FolderEntry[], folder: string): Promise<OpenedFolder> {
+  const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name))
+  const files: OpenedFile[] = []
+  let skipped = Math.max(0, sorted.length - MAX_FOLDER_FILES)
+  for (const entry of sorted.slice(0, MAX_FOLDER_FILES)) {
+    try {
+      files.push(await readFile(await entry.file(), entry.handle))
+    } catch {
+      skipped += 1
+    }
+  }
+  return { name: folder, files, skipped }
+}
+
+function openFolderWithInput(extensions: ReadonlySet<string>): Promise<OpenedFolder | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.setAttribute('webkitdirectory', '')
+    input.addEventListener('cancel', () => resolve(null))
+    input.addEventListener('change', () => {
+      const all = [...(input.files ?? [])]
+      if (all.length === 0) {
+        resolve(null)
+        return
+      }
+      const folder = all[0].webkitRelativePath.split('/')[0] ?? ''
+      // Direct children only: "folder/name.ext" has exactly one slash.
+      const entries = all
+        .filter((f) => f.webkitRelativePath.split('/').length === 2 && hasExtension(f.name, extensions))
+        .map((file): FolderEntry => ({ name: file.name, file: async () => file, handle: null }))
+      readEntries(entries, folder).then(resolve, reject)
+    })
+    input.click()
+  })
+}
+
+/** Read every file directly inside a folder (not its sub-folders) whose extension is one of `kinds`. */
+export async function openFolderFiles(kinds: readonly FileKind[]): Promise<OpenedFolder | null> {
+  const extensions: ReadonlySet<string> = new Set(kinds.flatMap((kind) => kind.extensions.map((e) => e.toLowerCase())))
+  const pick = (window as unknown as { showDirectoryPicker?: (o: { mode: 'read' }) => Promise<DirectoryHandleLike> })
+    .showDirectoryPicker
+  if (!pick) return openFolderWithInput(extensions)
+  try {
+    const dir = await pick.call(window, { mode: 'read' })
+    const entries: FolderEntry[] = []
+    for await (const entry of dir.values()) {
+      if (entry.kind !== 'file' || !hasExtension(entry.name, extensions)) continue
+      const handle = entry as unknown as FileHandleLike
+      entries.push({ name: entry.name, file: () => handle.getFile(), handle })
+    }
+    return await readEntries(entries, dir.name)
+  } catch (e) {
+    if (isAbort(e)) return null
+    throw e
+  }
+}
+
 export function downloadText(name: string, text: string, mime: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }))
   const a = document.createElement('a')

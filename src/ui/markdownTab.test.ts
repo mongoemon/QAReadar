@@ -187,3 +187,21 @@ describe('Markdown tab documents', () => {
     expect(names()).toEqual(['b.md', 'untitled.md'])
   })
 })
+
+describe('Markdown tab find in all documents', () => {
+  it('searches every open document and brings the clicked one forward', async () => {
+    Object.assign(dom.window.HTMLElement.prototype, { focus(): void {}, select(): void {} })
+    const { tab, el, run } = await setup()
+    tab.open(file('a.md', 'alpha needle'))
+    tab.open(file('b.md', 'other needle'))
+    run('md.findAll')
+    const search = el.querySelector<HTMLInputElement>('.dsr-input')!
+    search.value = 'needle'
+    dom.fire(search, 'keydown', { key: 'Enter' })
+    const hits = [...el.querySelectorAll('.dsr-hit')]
+    expect(hits).toHaveLength(2)
+    expect(tab.snapshot().name).toBe('b.md')
+    dom.fire(hits[0], 'click')
+    expect(tab.snapshot().name).toBe('a.md')
+  })
+})

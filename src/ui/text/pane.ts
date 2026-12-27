@@ -40,6 +40,7 @@ import {
 } from '../../lib/textTools'
 import { createCsvView } from '../csvTable'
 import { createDocTabStrip } from '../docTabStrip'
+import { createDocSearchPanel } from '../docSearchPanel'
 import { el } from '../dom'
 import { createFindBar } from '../findBar'
 import { iconButton, setIconButton } from '../icons'
@@ -129,12 +130,13 @@ export function createTextPane(host: PaneHost): TextPane {
   // ── chrome ──
   const tableBtn = el('button', { class: 'btn with-icon small ghost te-view', type: 'button' })
   const findBtn = iconButton('search', () => t('te.find'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.find') })
+  const findAllBtn = iconButton('searchAll', () => t('dsr.title'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.findAll') })
   const replaceBtn = iconButton('replace', () => t('te.replace'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.replace') })
   const gotoBtn = iconButton('hash', () => t('te.goto'), { signal, variant: 'small ghost', shortcut: () => shortcutLabel('text.goto') })
   const wrapBtn = el('button', { class: 'btn icon-only small ghost', type: 'button' })
   const toolsSelect = el('select', { class: 'te-tools' })
   const hint = el('span', { class: 'hint te-hint' })
-  const textControls = el('div', { class: 'te-text-controls' }, findBtn, replaceBtn, gotoBtn, wrapBtn, toolsSelect)
+  const textControls = el('div', { class: 'te-text-controls' }, findBtn, findAllBtn, replaceBtn, gotoBtn, wrapBtn, toolsSelect)
   const spacer = el('span', { class: 'merge-spacer' })
   const bar = el('div', { class: 'pane-bar te-bar' }, tableBtn, textControls, spacer, hint)
 
@@ -173,6 +175,16 @@ export function createTextPane(host: PaneHost): TextPane {
     },
   }, signal)
 
+  /** Select [start, end) in the editor, mark it as the current hit and scroll it into view. */
+  function selectRange(start: number, end: number): void {
+    column.clear()
+    input.setSelectionRange(start, end)
+    hit = { start, end }
+    surface.scrollToOffset(start)
+    surface.renderOverlay()
+    refreshStatus()
+  }
+
   const findBar = createFindBar({
     getText: () => input.value,
     setText(text) {
@@ -180,15 +192,28 @@ export function createTextPane(host: PaneHost): TextPane {
       editing.replaceRange(0, input.value.length, text)
     },
     canSelect: () => true,
-    select(start, end) {
-      column.clear()
-      input.setSelectionRange(start, end)
-      hit = { start, end }
-      surface.scrollToOffset(start)
-      surface.renderOverlay()
-      refreshStatus()
-    },
+    select: selectRange,
     findInView: () => false,
+  }, signal)
+
+  // Find in all documents of this split. Offsets refer to the editor text (line breaks as \n).
+  const docSearch = createDocSearchPanel({
+    docs: () =>
+      set.docs.map((doc) => ({
+        id: doc.id,
+        name: doc.name,
+        text: doc.id === set.activeId ? input.value : normalizeEol(doc.text),
+      })),
+    show(id) {
+      switchTo(id)
+      setView('text')
+      return input.value
+    },
+    select(start, end) {
+      input.focus({ preventScroll: true })
+      selectRange(start, end)
+    },
+    onClose: () => api.focus(),
   }, signal)
 
   const csv = createCsvView({
@@ -225,7 +250,8 @@ export function createTextPane(host: PaneHost): TextPane {
     move: moveById,
     extraItems: (id) => host.splitItems(api, id),
   })
-  const element = el('section', { class: 'pane te-pane' }, bar, docStrip.element, findBar.element, surface.element, csv.element, status)
+  const body = el('div', { class: 'te-body' }, surface.element, csv.element, docSearch.element)
+  const element = el('section', { class: 'pane te-pane' }, bar, docStrip.element, findBar.element, body, status)
 
   // ── rendering ──
   function refreshStatus(): void {
@@ -334,8 +360,14 @@ export function createTextPane(host: PaneHost): TextPane {
     afterChange()
   }
 
+  const openFindAll = (): void => {
+    const seed = column.selectedText() ?? input.value.slice(input.selectionStart, input.selectionEnd)
+    docSearch.open(seed)
+  }
+
   tableBtn.addEventListener('click', () => setView(view === 'table' ? 'text' : 'table'))
   findBtn.addEventListener('click', () => openFind(false))
+  findAllBtn.addEventListener('click', () => (docSearch.isOpen() ? docSearch.close() : openFindAll()))
   replaceBtn.addEventListener('click', () => openFind(true))
   gotoBtn.addEventListener('click', editing.goToLine)
   wrapBtn.addEventListener('click', () => setWrap(!wrap))
@@ -553,6 +585,7 @@ export function createTextPane(host: PaneHost): TextPane {
 
   const commands = (): Command[] => [
     { id: 'text.find', title: t('te.cmd.find'), run: findCommand },
+    { id: 'text.findAll', title: t('te.cmd.findAll'), run: openFindAll },
     { id: 'text.replace', title: t('te.cmd.replace'), run: textOnly(() => openFind(true)) },
     { id: 'text.goto', title: t('te.cmd.goto'), run: textOnly(editing.goToLine) },
     { id: 'text.duplicate', title: t('te.cmd.duplicate'), run: duplicateCommand },

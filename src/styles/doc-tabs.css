@@ -63,6 +63,70 @@
 .find-input { flex: 1; min-width: 14ch; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); font: inherit; }
 .find-status { color: var(--ink-soft); font-size: 12px; }
 
+/* ── find in all open documents (sidebar) ── */
+.dsr {
+  display: flex;
+  flex: 0 0 clamp(220px, 28%, 340px);
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+}
+.dsr[hidden] { display: none; }
+.dsr-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dsr-title { font-weight: 600; }
+.dsr-input { flex: none; width: 100%; box-sizing: border-box; }
+.dsr-opts { display: flex; flex-wrap: wrap; gap: 10px; }
+.dsr-status { min-height: 1.2em; color: var(--ink-soft); font-size: 12px; overflow-wrap: anywhere; }
+.dsr-list { flex: 1; min-height: 0; overflow: auto; }
+.dsr-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.dsr-group:hover { background: color-mix(in srgb, var(--accent) 12%, var(--paper-2)); }
+.dsr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsr-count { flex: none; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--surface); font-size: 11px; }
+.dsr-hits[hidden] { display: none; }
+.dsr-hit {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--ink);
+  font: 12px var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+.dsr-hit:hover, .dsr-hit:focus-visible { background: var(--paper-2); border-left-color: var(--accent); }
+.dsr-hit.current { background: color-mix(in srgb, var(--accent) 16%, transparent); border-left-color: var(--accent); }
+.dsr-line { flex: none; min-width: 3ch; color: var(--ink-soft); text-align: right; }
+.dsr-snippet { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.dsr-snippet mark { background: #ffd54a; color: #000; }
+.te-body { display: flex; flex: 1; gap: 12px; min-height: 0; }
+.te-body > .csv-view { flex: 1; min-width: 0; }
+@media (max-width: 720px) {
+  .dsr { flex: 0 0 auto; max-height: 40vh; }
+  .te-body { flex-direction: column; }
+}
+
 
 /* ── drag to reorder (document tabs and the main tabs) ── */
 .dragging { opacity: 0.45; }

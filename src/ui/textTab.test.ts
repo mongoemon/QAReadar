@@ -191,3 +191,24 @@ describe('Text tab documents', () => {
     expect(tab.snapshot().name).toBe('a.txt')
   })
 })
+
+describe('Text tab find in all documents', () => {
+  it('searches every open document and selects the clicked hit in its own tab', async () => {
+    const { installLayout } = await import('./testDom')
+    installLayout(dom)
+    Object.assign(dom.window.HTMLElement.prototype, { select(): void {} })
+    const { tab, el, input, run, names } = await setup()
+    tab.open(file('a.txt', 'alpha\nneedle'))
+    tab.open(file('b.txt', 'x needle y'))
+    run('text.findAll')
+    const search = el.querySelector<HTMLInputElement>('.dsr-input')!
+    search.value = 'needle'
+    dom.fire(search, 'keydown', { key: 'Enter' })
+    const hits = [...el.querySelectorAll('.dsr-hit')]
+    expect(hits).toHaveLength(2)
+    dom.fire(hits[0], 'click')
+    expect(names()).toEqual(['a.txt', 'b.txt'])
+    expect(input().value).toBe('alpha\nneedle')
+    expect([input().selectionStart, input().selectionEnd]).toEqual([6, 12])
+  })
+})

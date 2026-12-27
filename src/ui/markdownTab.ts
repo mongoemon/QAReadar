@@ -46,6 +46,7 @@ import { keyHint, shortcutLabel, withShortcuts } from '../lib/shortcuts'
 import { computeStats } from '../lib/textStats'
 import { createDocTabStrip } from './docTabStrip'
 import { el } from './dom'
+import { createDocSearchPanel } from './docSearchPanel'
 import { createFindBar } from './findBar'
 import { createViewFinder } from './viewFind'
 import { watchBrokenImages } from './markdown/brokenImages'
@@ -171,6 +172,7 @@ export function createMarkdownTab(): TabController {
   // ── chrome ──
   const outlineBtn = iconButton('outline', () => t('md.outline'), { variant: 'ghost', attrs: { 'aria-pressed': 'false' } })
   const findBtn = iconButton('search', () => t('md.find'), { variant: 'ghost', shortcut: () => shortcutLabel('md.find') })
+  const findAllBtn = iconButton('searchAll', () => t('dsr.title'), { variant: 'ghost', shortcut: () => shortcutLabel('md.findAll') })
   const cleanBtn = iconButton('book', '', { variant: 'ghost', text: ' ', attrs: { 'aria-pressed': 'false' } })
   const smallerBtn = iconButton('textSmaller', () => t('md.smaller'), { variant: 'ghost' })
   const largerBtn = iconButton('textLarger', () => t('md.larger'), { variant: 'ghost' })
@@ -184,7 +186,7 @@ export function createMarkdownTab(): TabController {
     { class: 'pane-bar' },
     el('span', { class: 'btn-group' }, disk.refreshButton, disk.refreshAllButton),
     disk.warning,
-    el('span', { class: 'btn-group' }, outlineBtn, findBtn),
+    el('span', { class: 'btn-group' }, outlineBtn, findBtn, findAllBtn),
     cleanBtn,
     el('span', { class: 'btn-group' }, smallerBtn, largerBtn, widthBtn),
     el('span', { class: 'btn-group' }, imagesBtn, imageBase),
@@ -212,7 +214,23 @@ export function createMarkdownTab(): TabController {
   outline.hidden = true
   const host = el('div', { class: 'md-host' })
   watchBrokenImages(host)
-  const body = el('div', { class: 'md-body' }, outline, host)
+  // Find in all open documents. Offsets always refer to the Markdown source, so a document is
+  // shown in the source view (leaving Read & edit) before a hit is selected.
+  const docSearch = createDocSearchPanel({
+    docs: () => set.docs.map((doc) => ({ id: doc.id, name: doc.name, text: doc.id === set.activeId ? sourceText() : doc.text })),
+    show(id) {
+      switchTo(id)
+      if (!editor.isMarkdownMode()) setClean(false)
+      return editor.getMarkdown()
+    },
+    select(start, end) {
+      const text = editor.getMarkdown()
+      editor.setSelection(offsetToPos(text, start), offsetToPos(text, end))
+      editor.focus()
+    },
+    onClose: () => editor.focus(),
+  })
+  const body = el('div', { class: 'md-body' }, outline, host, docSearch.element)
   const status = el('footer', { class: 'md-status', role: 'status' })
 
   // Toast UI reports the caret while it is still being constructed, before `editor` exists.
@@ -560,6 +578,7 @@ export function createMarkdownTab(): TabController {
   // ── wiring ──
   outlineBtn.addEventListener('click', () => setOutlineVisible(Boolean(outline.hidden)))
   findBtn.addEventListener('click', () => findBar.open(false))
+  findAllBtn.addEventListener('click', () => docSearch.toggle())
   cleanBtn.addEventListener('click', () => setClean(!clean))
   smallerBtn.addEventListener('click', () => adjustFont(-1))
   largerBtn.addEventListener('click', () => adjustFont(1))
@@ -634,6 +653,7 @@ export function createMarkdownTab(): TabController {
     { id: 'md.clean', title: t('md.cmd.clean'), run: () => setClean(!clean) },
     { id: 'md.outline', title: t('md.cmd.outline'), run: () => setOutlineVisible(Boolean(outline.hidden)) },
     { id: 'md.find', title: t('md.cmd.find'), run: () => findBar.open(false) },
+    { id: 'md.findAll', title: t('md.cmd.findAll'), run: () => docSearch.open() },
     { id: 'md.replace', title: t('md.cmd.replace'), run: () => findBar.open(true) },
     { id: 'md.new', title: t('md.cmd.new'), run: newDocument },
     { id: 'md.duplicate', title: t('md.cmd.duplicate'), run: () => duplicateById(set.activeId) },

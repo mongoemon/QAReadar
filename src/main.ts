@@ -89,6 +89,7 @@ const chip = el('div', { class: 'chip' }, chipDot, chipName)
 
 const samplesBtn = iconButton('sample', () => t('top.samplesTip'), { variant: 'ghost samples-btn', text: () => t('top.samples'), shortcut: () => shortcutLabel('file.samples'), attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false' } })
 const openBtn = iconButton('open', () => t('top.open'), { variant: 'ghost', shortcut: () => shortcutLabel('file.open') })
+const openFolderBtn = iconButton('folder', () => t('top.openFolder'), { variant: 'ghost', shortcut: () => shortcutLabel('file.openFolder') })
 const recentBtn = iconButton('recent', () => t('top.recent'), { variant: 'ghost', shortcut: () => shortcutLabel('file.recent') })
 const saveBtn = iconButton('save', () => t('top.save'), { variant: 'primary', text: () => t('top.save'), shortcut: () => shortcutLabel('file.save') })
 const saveAsBtn = iconButton('saveAs', () => t('top.saveAs'), { variant: 'ghost', shortcut: () => shortcutLabel('file.saveas') })
@@ -164,7 +165,7 @@ const header = el(
   ),
   toolSwitch,
   chip,
-  el('div', { class: 'actions' }, samplesBtn, openBtn, recentBtn, saveAsBtn, saveBtn, el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), themeBtn, langBtn, focusBtn, shortcutsBtn, commandBtn, feedbackBtn, githubLink()),
+  el('div', { class: 'actions' }, samplesBtn, openBtn, openFolderBtn, recentBtn, saveAsBtn, saveBtn, el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), themeBtn, langBtn, focusBtn, shortcutsBtn, commandBtn, feedbackBtn, githubLink()),
 )
 const main = el('main', { class: 'stage' }, ...tabs.map((tab) => tab.element))
 const toastHost = el('div', { id: 'toast', class: 'toast', role: 'status' })
@@ -277,6 +278,7 @@ function globalCommands(): Command[] {
   const step = (by: number) => (): void => activate(tabs[(tabs.indexOf(active) + by + tabs.length) % tabs.length])
   return [
     { id: 'file.open', title: t('cmd.open'), run: () => void files.open() },
+    { id: 'file.openFolder', title: t('cmd.openFolder'), run: () => void files.openFolder() },
     { id: 'file.save', title: t('cmd.save'), run: () => void files.save(false) },
     { id: 'file.saveas', title: t('cmd.saveAs'), run: () => void files.save(true) },
     { id: 'file.recent', title: t('cmd.recentList'), run: () => palette.open(t('palette.recentQuery')) },
@@ -330,6 +332,7 @@ const shortcuts = createShortcutsDialog((): ShortcutGroup[] => [
 for (const tab of tabs) tab.onChange(() => tab === active && refreshChip())
 samplesBtn.addEventListener('click', openSamplesMenu)
 openBtn.addEventListener('click', files.open)
+openFolderBtn.addEventListener('click', files.openFolder)
 recentBtn.addEventListener('click', () => palette.open(t('palette.recentQuery')))
 saveBtn.addEventListener('click', () => files.save(false))
 saveAsBtn.addEventListener('click', () => files.save(true))
