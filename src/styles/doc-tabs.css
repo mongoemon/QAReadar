@@ -1,20 +1,17 @@
 .doc-tabs {
+  --doc-row: 30px;
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  /* Tabs wrap onto up to three rows; anything past the third row is clipped (the active tab is scrolled into view). */
+  flex-wrap: wrap;
+  max-height: calc(3 * var(--doc-row) + 2 * 2px);
+  overflow: hidden;
   border-bottom: 1px solid var(--line);
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-soft) transparent;
 }
-.doc-tabs::-webkit-scrollbar { height: 8px; }
-.doc-tabs::-webkit-scrollbar-track { background: transparent; }
-.doc-tabs::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
-.doc-tabs::-webkit-scrollbar-thumb:hover { background: var(--ink-soft); }
-/* Tabs keep their width and the strip scrolls, instead of every tab shrinking to fit. */
-.doc-item { flex: none; display: inline-flex; align-items: center; border: 1px solid transparent; border-bottom: 0; }
+/* Tabs keep their width instead of shrinking; every row is the same height so the three-row cap is exact. */
+.doc-item { flex: none; box-sizing: border-box; height: var(--doc-row); max-width: 100%; display: inline-flex; align-items: center; border: 1px solid transparent; border-bottom: 0; }
 .doc-add { flex: none; }
 .doc-item.active { border-color: var(--line); background: var(--surface); }
 .doc-tab, .doc-close, .doc-add {
@@ -25,7 +22,7 @@
   cursor: pointer;
 }
 /* The whole file name shows; a long one widens its tab and the strip scrolls. */
-.doc-tab { padding: 4px 8px; white-space: nowrap; }
+.doc-tab { min-width: 0; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-item.active .doc-tab { color: var(--ink); font-weight: 600; }
 .doc-close { padding: 4px 6px; }
 .doc-close:hover { color: var(--err); }

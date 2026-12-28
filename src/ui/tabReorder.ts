@@ -30,12 +30,12 @@ export function enableTabReorder({ container, itemSelector, onMove }: TabReorder
     for (const item of items()) item.classList.remove('drop-before', 'drop-after')
   }
 
+  /** Tabs can wrap onto several rows: an item is "before" the pointer when it is on a row above, or left of it on the same row. */
   function slotAt(ev: DragEvent): number {
-    const mids = items().map((item) => {
+    return items().filter((item) => {
       const box = item.getBoundingClientRect()
-      return box.left + box.width / 2
-    })
-    return dropSlot(mids, ev.clientX)
+      return box.bottom <= ev.clientY || (box.top <= ev.clientY && box.left + box.width / 2 <= ev.clientX)
+    }).length
   }
 
   function mark(slot: number): void {
