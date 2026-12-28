@@ -22,7 +22,7 @@ import {
   type TabGroup,
   type TabGroups,
 } from '../lib/tabGroups'
-import { folderOf } from '../lib/fileAccess'
+import { canGetRealPath, folderOf, realPathOf } from '../lib/fileAccess'
 import { copyText } from './clipboard'
 import { el } from './dom'
 import { icon } from './icons'
@@ -80,17 +80,19 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     run: () => options.newDocument(),
   })
 
-  async function copyDocText(id: string, pick: (doc: Doc) => string): Promise<void> {
+  async function copyDocText(id: string, pick: (doc: Doc) => string | Promise<string>): Promise<void> {
     const doc = options.getSet().docs.find((d) => d.id === id)
     if (!doc) return
-    const value = pick(doc)
+    const value = await pick(doc)
     const ok = await copyText(value)
     toast(ok ? t('md.copiedFileName', { name: value }) : t('msg.clipboard'), !ok)
   }
 
-  // Browsers never reveal a file's real path: "path" is folder/name when the file came from an
-  // opened folder, and "relative path" is the name inside that folder.
-  const pathOf = (doc: Doc): string => {
+  // The desktop app knows the real path. Browsers never reveal it, so there "path" is
+  // folder/name when the file came from an opened folder, and "relative path" is the name inside that folder.
+  const pathOf = async (doc: Doc): Promise<string> => {
+    const real = await realPathOf(doc.handle)
+    if (real) return real
     const folder = folderOf(doc.handle)
     return folder ? `${folder}/${doc.name}` : doc.name
   }
@@ -102,8 +104,13 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
         { label: t('md.duplicateDoc'), icon: 'duplicate', hint: shortcutLabel(commands.duplicate), run: () => options.duplicate(id) },
         { label: t('md.closeTip'), icon: 'close', hint: shortcutLabel(commands.close), run: () => options.close(id) },
         { label: t('md.closeOthers'), disabled: otherDocs(options.getSet(), id).length === 0, run: () => options.closeOthers(id) },
-        { label: t('md.copyPath'), run: () => void copyDocText(id, pathOf) },
-        { label: t('md.copyRelativePath'), run: () => void copyDocText(id, (d) => d.name) },
+        // Browsers hide a file's real path, so these two exist only in the desktop app.
+        ...(canGetRealPath()
+          ? [
+              { label: t('md.copyPath'), run: () => void copyDocText(id, pathOf) },
+              { label: t('md.copyRelativePath'), run: () => void copyDocText(id, (d) => d.name) },
+            ]
+          : []),
         { label: t('md.copyFileName'), run: () => void copyDocText(id, (d) => d.name) },
         ...groupItems(id),
         ...(options.extraItems?.(id) ?? []),

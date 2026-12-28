@@ -200,6 +200,28 @@ const folderOfHandle = new WeakMap<object, string>()
 export const folderOf = (handle: FileHandleLike | null): string | null =>
   (handle && folderOfHandle.get(handle)) || null
 
+interface PathBridge {
+  pathOf?(file: File): string
+}
+
+/** True in the desktop app, the only place a file's real path can be known. */
+export const canGetRealPath = (): boolean =>
+  typeof (window as unknown as { qaDesktop?: PathBridge }).qaDesktop?.pathOf === 'function'
+
+/**
+ * The file's real location on disk. Only the desktop app can know it; on the web, or when the
+ * shell cannot tell, this is null and callers fall back to the folder and file name.
+ */
+export async function realPathOf(handle: FileHandleLike | null): Promise<string | null> {
+  const bridge = (window as unknown as { qaDesktop?: PathBridge }).qaDesktop
+  if (!handle || !bridge?.pathOf) return null
+  try {
+    return bridge.pathOf(await handle.getFile()) || null
+  } catch {
+    return null
+  }
+}
+
 const hasExtension = (name: string, extensions: ReadonlySet<string>): boolean =>
   name.includes('.') && extensions.has(name.slice(name.lastIndexOf('.') + 1).toLowerCase())
 

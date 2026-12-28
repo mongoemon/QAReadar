@@ -14,6 +14,12 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: '1.12.1',
+    date: '2026-12-28',
+    added: ['แอป desktop: Copy Path ในเมนูคลิกขวาของแท็บให้ path เต็มของไฟล์บนเครื่อง'],
+    changed: ['เว็บ: เอา Copy Path และ Copy Relative Path ออก เพราะเบราว์เซอร์ไม่ให้ path จริงของไฟล์ (ยังมี Copy File Name)'],
+  },
+  {
     version: '1.12.0',
     date: '2026-12-28',
     added: [

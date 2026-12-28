@@ -56,7 +56,7 @@ describe('document tab strip', () => {
     const { options, tab, labels } = await setup()
     dom.fire(tab(0), 'keydown', { key: 'F10', shiftKey: true })
     expect(options.switchTo).toHaveBeenCalledWith('a')
-    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs', 'Copy Path', 'Copy Relative Path', 'Copy File Name', 'Add to new group'])
+    expect(labels()).toEqual(['New document', 'Duplicate', 'Close', 'Close other tabs', 'Copy File Name', 'Add to new group'])
   })
 
   it('copies the file name of the tab from its menu', async () => {
