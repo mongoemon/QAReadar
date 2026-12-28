@@ -181,6 +181,8 @@ export const th: Readonly<Record<MessageKey, string>> = {
   'md.duplicateDoc': 'ทำสำเนา',
   'md.closeOthers': 'ปิดแท็บอื่นทั้งหมด',
   'md.copyFileName': 'Copy File Name',
+  'md.copyPath': 'Copy Path',
+  'md.copyRelativePath': 'Copy Relative Path',
   'md.copiedFileName': 'คัดลอก “{name}” แล้ว',
   'md.confirmCloseOthers': 'มีแท็บอื่น {n} แท็บที่ยังไม่ได้บันทึก ปิดเลยไหม?',
   'md.docMenuAria': 'คำสั่งของแท็บเอกสาร',

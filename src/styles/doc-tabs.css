@@ -24,7 +24,8 @@
   font: inherit;
   cursor: pointer;
 }
-.doc-tab { max-width: 22ch; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The whole file name shows; a long one widens its tab and the strip scrolls. */
+.doc-tab { padding: 4px 8px; white-space: nowrap; }
 .doc-item.active .doc-tab { color: var(--ink); font-weight: 600; }
 .doc-close { padding: 4px 6px; }
 .doc-close:hover { color: var(--err); }

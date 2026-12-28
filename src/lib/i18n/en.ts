@@ -179,6 +179,8 @@ export const en = {
   'md.duplicateDoc': 'Duplicate',
   'md.closeOthers': 'Close other tabs',
   'md.copyFileName': 'Copy File Name',
+  'md.copyPath': 'Copy Path',
+  'md.copyRelativePath': 'Copy Relative Path',
   'md.copiedFileName': 'Copied “{name}”',
   'md.confirmCloseOthers': '{n} other tab(s) have unsaved changes. Close them anyway?',
   'md.docMenuAria': 'Document tab actions',

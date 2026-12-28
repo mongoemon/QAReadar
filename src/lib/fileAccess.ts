@@ -193,6 +193,13 @@ interface FolderEntry {
   readonly handle: FileHandleLike | null
 }
 
+/** Browsers hide real paths; remember which opened folder a file handle came from. */
+const folderOfHandle = new WeakMap<object, string>()
+
+/** Name of the folder a handle was opened from, or null when it was opened on its own. */
+export const folderOf = (handle: FileHandleLike | null): string | null =>
+  (handle && folderOfHandle.get(handle)) || null
+
 const hasExtension = (name: string, extensions: ReadonlySet<string>): boolean =>
   name.includes('.') && extensions.has(name.slice(name.lastIndexOf('.') + 1).toLowerCase())
 
@@ -245,6 +252,7 @@ export async function openFolderFiles(kinds: readonly FileKind[]): Promise<Opene
     for await (const entry of dir.values()) {
       if (entry.kind !== 'file' || !hasExtension(entry.name, extensions)) continue
       const handle = entry as unknown as FileHandleLike
+      folderOfHandle.set(handle, dir.name)
       entries.push({ name: entry.name, file: () => handle.getFile(), handle })
     }
     return await readEntries(entries, dir.name)

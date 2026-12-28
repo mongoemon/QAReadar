@@ -22,6 +22,7 @@ import {
   type TabGroup,
   type TabGroups,
 } from '../lib/tabGroups'
+import { folderOf } from '../lib/fileAccess'
 import { copyText } from './clipboard'
 import { el } from './dom'
 import { icon } from './icons'
@@ -79,11 +80,19 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
     run: () => options.newDocument(),
   })
 
-  async function copyFileName(id: string): Promise<void> {
+  async function copyDocText(id: string, pick: (doc: Doc) => string): Promise<void> {
     const doc = options.getSet().docs.find((d) => d.id === id)
     if (!doc) return
-    const ok = await copyText(doc.name)
-    toast(ok ? t('md.copiedFileName', { name: doc.name }) : t('msg.clipboard'), !ok)
+    const value = pick(doc)
+    const ok = await copyText(value)
+    toast(ok ? t('md.copiedFileName', { name: value }) : t('msg.clipboard'), !ok)
+  }
+
+  // Browsers never reveal a file's real path: "path" is folder/name when the file came from an
+  // opened folder, and "relative path" is the name inside that folder.
+  const pathOf = (doc: Doc): string => {
+    const folder = folderOf(doc.handle)
+    return folder ? `${folder}/${doc.name}` : doc.name
   }
 
   function showDocMenu(id: string, at: MenuAt): void {
@@ -93,7 +102,9 @@ export function createDocTabStrip(options: DocTabStripOptions): DocTabStrip {
         { label: t('md.duplicateDoc'), icon: 'duplicate', hint: shortcutLabel(commands.duplicate), run: () => options.duplicate(id) },
         { label: t('md.closeTip'), icon: 'close', hint: shortcutLabel(commands.close), run: () => options.close(id) },
         { label: t('md.closeOthers'), disabled: otherDocs(options.getSet(), id).length === 0, run: () => options.closeOthers(id) },
-        { label: t('md.copyFileName'), run: () => void copyFileName(id) },
+        { label: t('md.copyPath'), run: () => void copyDocText(id, pathOf) },
+        { label: t('md.copyRelativePath'), run: () => void copyDocText(id, (d) => d.name) },
+        { label: t('md.copyFileName'), run: () => void copyDocText(id, (d) => d.name) },
         ...groupItems(id),
         ...(options.extraItems?.(id) ?? []),
       ],
