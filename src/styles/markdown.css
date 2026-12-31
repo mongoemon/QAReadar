@@ -58,3 +58,31 @@
 
 .md-image-base { width: 16em; max-width: 30vw; }
 .md-image-base[hidden] { display: none; }
+
+/* "Enter an image URL" (right-click a missing image). */
+.img-url { width: min(520px, calc(100vw - 32px)); }
+.img-url-form { display: grid; gap: 10px; padding: 14px 16px; }
+.img-url-form h2 { margin: 0; font: italic 700 1.1rem/1.2 var(--serif); }
+
+/* Diagram fences (mermaid, Graphviz, PlantUML). The picture sits on white in both themes. */
+.md-diagram {
+  margin: 8px 0 16px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  color: #222;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  white-space: normal;
+}
+.md-diagram img { max-width: 100%; height: auto; }
+.md-diagram pre { text-align: left; white-space: pre-wrap; }
+.md-diagram[data-state='error'] { border-color: var(--amber); }
+/* Once drawn, the source is shown only while the caret is in it. */
+.md-host .ProseMirror .md-diagram-source:has(+ .md-diagram[data-state='ok']),
+.md-visual .ProseMirror .md-diagram-source:has(+ .md-diagram[data-state='ok']) { display: none; }
+.md-host .ProseMirror.ProseMirror-focused .md-diagram-editing:has(+ .md-diagram),
+.md-visual .ProseMirror.ProseMirror-focused .md-diagram-editing:has(+ .md-diagram) { display: block; }

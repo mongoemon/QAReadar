@@ -14,6 +14,14 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: '1.13.0',
+    date: '2026-12-31',
+    added: [
+      'Markdown: คลิกขวาที่รูปที่โหลดไม่ขึ้น แล้วเลือกไฟล์หรือโฟลเดอร์จากเครื่อง หรือใส่ URL ได้ โดยไฟล์ .md ไม่ถูกแก้',
+      'Markdown: แสดงแผนภาพ Mermaid และ Graphviz (วาดในเครื่อง) กับ PlantUML (ส่งไปวาดที่ plantuml.com หลังกดอนุญาต)',
+    ],
+  },
+  {
     version: '1.12.1',
     date: '2026-12-28',
     added: ['แอป desktop: Copy Path ในเมนูคลิกขวาของแท็บให้ path เต็มของไฟล์บนเครื่อง'],

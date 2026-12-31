@@ -75,6 +75,12 @@ describe('privacy guard', () => {
     expect(matches(/youtube\.com\/youtubei|youtube\.com\/api/)).toEqual(['src/lib/youtube/transcript.ts'])
   })
 
+  it('addresses the PlantUML server only from its module, and draws it only after consent', () => {
+    expect(matches(/plantuml\.com\/plantuml/)).toEqual(['src/lib/diagram/plantuml.ts'])
+    expect(read(join(ROOT, 'src/ui/diagram/figure.ts'))).toMatch(/kind === 'plantuml' && !plantUmlAllowed\(\)\) return consentPrompt/)
+    expect(read(join(ROOT, 'src/ui/diagram/exportDiagrams.ts'))).toMatch(/kind === 'plantuml' && !plantUmlAllowed\(\)/)
+  })
+
   it('never uses cookies', () => {
     expect(matches(/document\.cookie/)).toEqual([])
   })

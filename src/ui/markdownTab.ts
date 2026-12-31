@@ -46,12 +46,17 @@ import { keyHint, shortcutLabel, withShortcuts } from '../lib/shortcuts'
 import { computeStats } from '../lib/textStats'
 import { createDocTabStrip } from './docTabStrip'
 import { el } from './dom'
+import { plantUmlAllowed, setPlantUmlAllowed } from './diagram/consent'
+import { hasDiagrams, inlineDiagrams } from './diagram/exportDiagrams'
+import { diagramPlugin } from './diagram/plugin'
 import { createDocSearchPanel } from './docSearchPanel'
 import { createFindBar } from './findBar'
 import { createViewFinder } from './viewFind'
 import { watchBrokenImages } from './markdown/brokenImages'
-import { createImageLoader } from './markdown/imageLoader'
+import { imageMenuItems, type ImageFixDeps } from './markdown/imageFix'
+import { createImageLoader, withoutReplacements } from './markdown/imageLoader'
 import type { ImagePrefs } from '../lib/imagePrefs'
+import { createOverrideStore } from '../lib/imageOverride'
 import { createDiskSync } from './markdown/diskSync'
 import { createMarkdownSession } from './markdown/session'
 import { createVisualPane, type VisualPane } from './markdown/visualPane'
@@ -243,6 +248,7 @@ export function createMarkdownTab(): TabController {
     initialValue: activeDoc(set).text,
     usageStatistics: false,
     customHTMLSanitizer: sanitizeMarkdownHtml,
+    plugins: [diagramPlugin],
     theme: dark ? 'dark' : 'light',
     events: { change: handleChange, caretChange: () => editorReady && refreshStatus() },
   })
@@ -270,7 +276,16 @@ export function createMarkdownTab(): TabController {
     onClose: () => viewFinder.clear(),
   })
 
-  const imageLoader = createImageLoader([host], imagePrefs)
+  const imageOverrides = createOverrideStore()
+  const replacementFor = (src: string): string | undefined => imageOverrides.get(set.activeId, src)
+  const imageLoader = createImageLoader([host], imagePrefs, replacementFor)
+  const imageFix: ImageFixDeps = {
+    store: imageOverrides,
+    activeDocId: () => set.activeId,
+    // Hidden editor surfaces can still hold the previous document.
+    images: () => Array.from(host.querySelectorAll<HTMLImageElement>('img')).filter((img) => img.getClientRects().length > 0),
+    refresh: () => imageLoader.update(imagePrefs),
+  }
 
   const element = el('section', { class: 'pane md-pane' }, bar, docStrip.element, findBar.element, body, status)
 
@@ -376,6 +391,7 @@ export function createMarkdownTab(): TabController {
       savedText: wasClean ? normalised : doc.savedText,
     })
     visualSync?.reset()
+    imageLoader.update(imagePrefs)
     renderDocTabs()
     refreshOutline()
     refreshStatus()
@@ -419,7 +435,10 @@ export function createMarkdownTab(): TabController {
     const others = otherDocs(set, id)
     const dirty = others.filter(isDocDirty)
     if (dirty.length > 0 && !window.confirm(t('md.confirmCloseOthers', { n: dirty.length }))) return
-    for (const doc of others) disk.forget(doc.id)
+    for (const doc of others) {
+      disk.forget(doc.id)
+      imageOverrides.forget(doc.id)
+    }
     set = keepOnly(set, id)
     loadActive()
   }
@@ -436,6 +455,7 @@ export function createMarkdownTab(): TabController {
     if (isDocDirty(doc) && !window.confirm(t('md.confirmClose', { name: doc.name }))) return
     set = closeDoc(set, id, session.blankDoc)
     disk.forget(id)
+    imageOverrides.forget(id)
     loadActive()
   }
 
@@ -459,20 +479,33 @@ export function createMarkdownTab(): TabController {
     if (visible) refreshOutline()
   }
 
-  function htmlDocument(): string {
+  /** The rendered document, diagrams as pictures. Stays synchronous when there are none. */
+  function withRenderedHtml(use: (html: string) => void): void {
+    const html = withoutReplacements(editor.getHTML(), replacementFor)
+    if (hasDiagrams(html)) void inlineDiagrams(html).then(use)
+    else use(html)
+  }
+
+  function withHtmlDocument(use: (documentHtml: string) => void): void {
     visualSync?.flush()
-    return buildHtmlDocument(activeDoc(set).name, editor.getHTML())
+    const title = activeDoc(set).name
+    withRenderedHtml((html) => use(buildHtmlDocument(title, html)))
   }
 
   function exportHtml(): void {
     const name = activeDoc(set).name.replace(/\.[^.]+$/, '') || 'document'
-    downloadText(`${name}.html`, htmlDocument(), 'text/html')
+    withHtmlDocument((documentHtml) => saveHtml(name, documentHtml))
+  }
+
+  function saveHtml(name: string, documentHtml: string): void {
+    downloadText(`${name}.html`, documentHtml, 'text/html')
     toast(t('md.exported', { name: `${name}.html` }))
   }
 
   async function copyAsHtml(): Promise<void> {
     const markdown = sourceText()
-    const ok = await copyHtml(editor.getHTML(), markdown)
+    const html = await new Promise<string>(withRenderedHtml)
+    const ok = await copyHtml(html, markdown)
     toast(ok ? t('md.copiedHtml') : t('msg.clipboard'), !ok)
   }
 
@@ -559,20 +592,18 @@ export function createMarkdownTab(): TabController {
   }
   setSplit(split, false)
 
-  // Right-click on a link (rendered preview or WYSIWYG): open it in a new browser tab.
+  // Right-click in the rendered text (preview or WYSIWYG): a link opens in a new browser tab, and an
+  // image that did not load can be taken from a file, a folder or an address.
   host.addEventListener('contextmenu', (ev) => {
-    const target = ev.target instanceof Element ? ev.target.closest('a[href]') : null
-    const url = target ? webUrl(target.getAttribute('href')) : null
-    if (!url) return
+    if (!(ev.target instanceof Element)) return
+    const url = webUrl(ev.target.closest('a[href]')?.getAttribute('href') ?? null)
+    const images = imageMenuItems(imageFix, ev.target)
+    const open = (): void => void window.open(url ?? '', '_blank', 'noopener,noreferrer')
+    const items = url ? [...images, { label: t('md.openLinkNewTab'), run: open }] : images
+    if (items.length === 0) return
     ev.preventDefault()
     ev.stopPropagation()
-    showMenu(
-      [
-        { label: t('md.openLinkNewTab'), run: () => void window.open(url, '_blank', 'noopener,noreferrer') },
-      ],
-      { x: ev.clientX, y: ev.clientY },
-      t('md.linkMenuAria'),
-    )
+    showMenu(items, { x: ev.clientX, y: ev.clientY }, t(images.length > 0 ? 'md.img.menuAria' : 'md.linkMenuAria'))
   })
 
   // ── wiring ──
@@ -662,11 +693,12 @@ export function createMarkdownTab(): TabController {
     { id: 'md.prevDoc', title: t('md.cmd.prevDoc'), run: () => cycleDoc(-1) },
     { id: 'md.export', title: t('md.cmd.export'), run: exportHtml },
     { id: 'md.copy', title: t('md.cmd.copy'), run: () => void copyAsHtml() },
-    { id: 'md.print', title: t('md.cmd.print'), run: () => printHtml(htmlDocument()) },
+    { id: 'md.print', title: t('md.cmd.print'), run: () => withHtmlDocument(printHtml) },
     { id: 'md.bigger', title: t('md.cmd.bigger'), run: () => adjustFont(1) },
     { id: 'md.smaller', title: t('md.cmd.smaller'), run: () => adjustFont(-1) },
     { id: 'md.width', title: t('md.cmd.width'), run: cycleColumnWidth },
     { id: 'md.images', title: t('md.cmd.images'), run: () => setImagePrefs({ ...imagePrefs, load: !imagePrefs.load }) },
+    { id: 'md.plantuml', title: t('md.cmd.plantuml'), run: () => setPlantUmlAllowed(!plantUmlAllowed()) },
     { id: 'md.split-reset', title: t('md.cmd.split'), run: resetSplit },
   ]
 

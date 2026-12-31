@@ -1,5 +1,6 @@
 import Editor from '@toast-ui/editor'
 import { sanitizeMarkdownHtml } from '../../lib/sanitizeHtml'
+import { diagramPlugin } from '../diagram/plugin'
 import { el } from '../dom'
 import { watchBrokenImages } from './brokenImages'
 import type { TextPane } from './visualSync'
@@ -26,6 +27,7 @@ export function createVisualPane(options: { dark: boolean; onEdit: () => void })
     hideModeSwitch: true,
     usageStatistics: false,
     customHTMLSanitizer: sanitizeMarkdownHtml,
+    plugins: [diagramPlugin],
     theme: options.dark ? 'dark' : 'light',
     events: {
       change: () => {

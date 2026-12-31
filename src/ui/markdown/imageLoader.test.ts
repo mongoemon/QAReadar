@@ -29,6 +29,17 @@ describe('applyImagePrefs', () => {
     expect(el.getAttribute('src')).toBe('/b/pics/x.png')
   })
 
+  it('shows the replacement picked for an address, never while images are off', () => {
+    const el = img('pics/x.png')
+    const pick = (src: string): string | undefined => (src === 'pics/x.png' ? 'blob:1' : undefined)
+    applyImagePrefs(el, { load: true, base: '/b' }, pick)
+    expect(el.getAttribute('src')).toBe('blob:1')
+    applyImagePrefs(el, { load: false, base: '/b' }, pick)
+    expect(el.getAttribute('src')).toBe(SKIPPED_SRC)
+    applyImagePrefs(el, { load: true, base: '' })
+    expect(el.getAttribute('src')).toBe('pics/x.png')
+  })
+
   it('treats an address the editor wrote itself as the new original', () => {
     const el = img('one.png')
     applyImagePrefs(el, { load: true, base: '/b' })

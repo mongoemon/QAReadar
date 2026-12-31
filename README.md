@@ -49,6 +49,7 @@ npm run deploy                                                  # deploy อย�
 ## ฟีเจอร์
 
 ### Markdown
+- **แผนภาพ**: Mermaid และ Graphviz (`dot`) วาดในเครื่อง, PlantUML วาดผ่าน plantuml.com เมื่อผู้ใช้อนุญาต
 - **Editor สองโหมด**: Markdown source พร้อม preview แบบ split และ WYSIWYG (ใช้ [Toast UI Editor](https://github.com/nhn/tui.editor), รองรับ GFM table และ task list)
 - **Read & edit**: มุมมองอ่านแบบสะอาด (ซ่อน toolbar) ที่ **แก้ไขได้ในตัว** ไม่ต้องสลับกลับไปโหมด Edit
 - **ปรับการอ่าน**: ขนาดตัวอักษร (A− / A+) และความกว้างคอลัมน์ (narrow / normal / wide) จำค่าไว้ให้
