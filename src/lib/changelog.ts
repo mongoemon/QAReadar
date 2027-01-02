@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: '1.13.1',
+    date: '2027-01-02',
+    fixed: [
+      'แอป desktop: เลือกโฟลเดอร์หรือไฟล์ในตำแหน่งที่ระบบป้องกันไว้ (เช่น AppData) แล้วแอปเงียบ ตอนนี้แจ้งเหตุผลและให้เลือกใหม่ได้',
+    ],
+  },
+  {
     version: '1.13.0',
     date: '2026-12-31',
     added: [

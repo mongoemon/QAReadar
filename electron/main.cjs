@@ -1,10 +1,11 @@
 // Desktop shell for QAReadar: loads the Vite build (dist/) in a native window.
 // The web app is unchanged — everything it needs (localStorage, clipboard,
 // File System Access API) works the same inside Electron.
-const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { registerHttp } = require('./http.cjs')
+const { answerRestricted } = require('./restricted.cjs')
 
 const isMac = process.platform === 'darwin'
 const EMBED_REFERER = 'https://qareadar.pages.dev/'
@@ -91,9 +92,18 @@ function allowYoutubeEmbed() {
   )
 }
 
+/** Without an answer here, picking a protected folder looks like pressing Cancel. */
+function explainRestrictedFolders() {
+  const windowOf = (contents) => BrowserWindow.fromWebContents(contents)
+  session.defaultSession.on('file-system-access-restricted', (_event, details, callback) => {
+    answerRestricted({ dialog, windowOf }, details, callback)
+  })
+}
+
 app.whenReady().then(async () => {
   await removeServiceWorkers()
   allowYoutubeEmbed()
+  explainRestrictedFolders()
   registerHttp(ipcMain, pathToFileURL(APP_FILE).href)
   buildMenu()
   createWindow()

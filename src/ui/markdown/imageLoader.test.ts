@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { applyImagePrefs } from './imageLoader'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseHTML } from 'linkedom'
+import { applyImagePrefs, withoutReplacements } from './imageLoader'
 import { SKIPPED_SRC } from '../../lib/imagePrefs'
 import { installDom } from '../testDom'
 
@@ -46,5 +47,42 @@ describe('applyImagePrefs', () => {
     el.setAttribute('src', 'two.png')
     applyImagePrefs(el, { load: true, base: '/b' })
     expect(el.getAttribute('src')).toBe('/b/two.png')
+  })
+})
+
+describe('withoutReplacements', () => {
+  // linkedom parses a whole page, where a browser also accepts a bare fragment: wrap it as one.
+  beforeEach(() => {
+    vi.stubGlobal(
+      'DOMParser',
+      class {
+        parseFromString(html: string): Document {
+          return parseHTML(`<!doctype html><html><body>${html}</body></html>`).document
+        }
+      },
+    )
+  })
+
+  const pick = (src: string): string | undefined => (src === 'pics/x.png' ? 'blob:1' : undefined)
+  const sources = (html: string): (string | null)[] =>
+    [...parseHTML(`<html><body>${html}</body></html>`).document.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+
+  it('writes the address back over a picked replacement, keeping the rest of the document', () => {
+    const out = withoutReplacements('<h1>T</h1><p><img src="blob:1" data-md-src="pics/x.png" alt="x"></p>', pick)
+    expect(sources(out)).toEqual(['pics/x.png'])
+    expect(out).toContain('<h1>T</h1>')
+    expect(out).toContain('alt="x"')
+    expect(out).not.toContain('blob:')
+  })
+
+  it('leaves images that only carry the base path or have no replacement', () => {
+    const html =
+      '<img src="/b/y.png" data-md-src="y.png"><img src="blob:1" data-md-src="pics/x.png"><img src="blob:own">'
+    expect(sources(withoutReplacements(html, pick))).toEqual(['/b/y.png', 'pics/x.png', 'blob:own'])
+  })
+
+  it('returns a document without tracked images untouched', () => {
+    const html = '<p>no <b>images</p>'
+    expect(withoutReplacements(html, pick)).toBe(html)
   })
 })
