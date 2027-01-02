@@ -30,6 +30,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { insertEntry } from './changelog-insert.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PAGES_PROJECT = 'qareadar'
@@ -182,12 +183,12 @@ if (versionChanges) {
   step(`Bump version to ${target}`)
   run('npm', ['version', target, '--no-git-tag-version', '--allow-same-version'])
   if (!originals.changelog.includes(`version: '${target}'`)) {
-    const anchor = 'export const CHANGELOG: readonly Release[] = [\n'
-    if (!originals.changelog.includes(anchor)) {
+    const updated = insertEntry(originals.changelog, changelogEntry(target, message))
+    if (updated === null) {
       restore()
       fail('Could not find the CHANGELOG array in src/lib/changelog.ts')
     }
-    writeFileSync(FILES.changelog, originals.changelog.replace(anchor, anchor + changelogEntry(target, message)))
+    writeFileSync(FILES.changelog, updated)
     console.log(`  added a changelog entry for v${target} ${dim('(src/lib/changelog.ts)')}`)
   }
 }
